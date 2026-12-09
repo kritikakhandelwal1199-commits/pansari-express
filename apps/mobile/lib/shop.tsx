@@ -25,6 +25,8 @@ export interface ShopState {
   itemsTotal: number;
   fee: number;
   total: number;
+  /** Paise added or removed by rounding to the rupee (as on the bill). */
+  roundOff: number;
   minOrderShort: number;
 }
 
@@ -62,7 +64,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
   const byId = new Map((catalog.data ?? []).map((r) => [r.productId, r]));
   const lines = Object.entries(cart.items).map(([id, qty]) => ({ row: byId.get(id)!, qty })).filter((l) => l.row);
-  const itemsTotal = lines.reduce((a, l) => a + roundHalfUp(l.row.sellingPrice * l.qty), 0);
+  const itemsTotal = lines.reduce((a, l) => a + roundHalfUp(l.row.shelfPrice * l.qty), 0);
   const fee = check.data?.serviceable && itemsTotal > 0 ? deliveryFee(itemsTotal, check.data) : 0;
 
   const value: ShopState = {
@@ -92,7 +94,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     count: lines.reduce((a, l) => a + l.qty, 0),
     itemsTotal,
     fee,
-    total: itemsTotal + fee,
+    // The GST bill rounds the grand total to the nearest rupee — show the same figure here.
+    total: roundHalfUp((itemsTotal + fee) / 100) * 100,
+    roundOff: roundHalfUp((itemsTotal + fee) / 100) * 100 - (itemsTotal + fee),
     minOrderShort: itemsTotal > 0 && itemsTotal < MIN_ORDER_VALUE ? MIN_ORDER_VALUE - itemsTotal : 0,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

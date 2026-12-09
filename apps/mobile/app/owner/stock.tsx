@@ -36,7 +36,7 @@ export default function Stock() {
         <View className="flex-row items-center gap-3 rounded-2xl border border-line bg-surface p-3">
           <View className="flex-1 gap-0.5">
             <Text className="font-bold text-ink">{r.product.name}</Text>
-            <Text className="text-xs text-muted">{r.aisleBinCode || 'No bin'} · {rs(r.sellingPrice)}{r.nearestExpiryMs ? ` · exp ${fmtDate(r.nearestExpiryMs)}` : ''}</Text>
+            <Text className="text-xs text-muted">{r.aisleBinCode || 'No bin'} · {rs(r.shelfPrice)}{r.nearestExpiryMs ? ` · exp ${fmtDate(r.nearestExpiryMs)}` : ''}</Text>
           </View>
           <View className="items-end gap-1">
             <Text className="text-lg font-extrabold text-ink">{r.onHand}</Text>

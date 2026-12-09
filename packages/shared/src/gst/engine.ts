@@ -243,3 +243,14 @@ export function computeInvoice(lines: TaxLineInput[], ctx: InvoiceContext): Invo
     amountInWords: amountInWords(grandTotal),
   };
 }
+
+/**
+ * What a retail customer pays for one unit — the price to SHOW on shelves, cards and carts.
+ * Indian retail prices are shown inclusive of all taxes: an INCLUSIVE price is already that;
+ * an EXCLUSIVE price gets its GST (+ cess) added the same way the invoice adds it (intra-state halves).
+ */
+export function shelfPrice(sellingPrice: number, taxType: TaxType, gstSlab: number, cessRate = 0): number {
+  if (taxType !== 'EXCLUSIVE' || sellingPrice <= 0) return sellingPrice;
+  const half = roundHalfUp((sellingPrice * gstSlab) / 200);
+  return sellingPrice + half * 2 + roundHalfUp((sellingPrice * cessRate) / 100);
+}

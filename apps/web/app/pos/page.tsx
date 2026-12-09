@@ -230,7 +230,7 @@ function Counter({ user }: { user: AppUser }) {
                   >
                     <span className="text-[15px] font-semibold leading-snug">{r.product.name}</span>
                     <span className="flex flex-wrap items-end justify-between gap-x-2">
-                      <span className="num text-[17px] font-extrabold">{r.sellingPrice ? rs(r.sellingPrice) : '—'}</span>
+                      <span className="num text-[17px] font-extrabold">{r.sellingPrice ? rs(r.shelfPrice) : '—'}</span>
                       <span className={cn('num text-[12px] font-semibold', r.lowStock ? 'text-warn' : 'text-muted')}>{r.onHand} · {r.aisleBinCode || '—'}</span>
                     </span>
                     {inBill ? <span className="num absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-kum text-[13px] font-extrabold text-kum-ink">{inBill}</span> : null}
@@ -265,7 +265,7 @@ function Counter({ user }: { user: AppUser }) {
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-semibold">{r?.product.name ?? l.productId}</div>
                       <div className="num text-[12px] text-muted">
-                        {r ? rs(r.sellingPrice) : ''} · GST {r?.product.gstSlab}%
+                        {r ? rs(r.shelfPrice) : ''} · GST {r?.product.gstSlab}%
                       </div>
                     </div>
                     {r && !cart ? (

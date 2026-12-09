@@ -20,7 +20,7 @@ const CAT_STYLE: Record<string, { icon: React.ComponentType<{ className?: string
 
 function ProductCard({ r }: { r: InventoryRow }) {
   const s = CAT_STYLE[r.product.category] ?? CAT_STYLE.home!;
-  const off = r.mrp > r.sellingPrice ? Math.round(((r.mrp - r.sellingPrice) / r.mrp) * 100) : 0;
+  const off = r.mrp > r.shelfPrice ? Math.round(((r.mrp - r.shelfPrice) / r.mrp) * 100) : 0;
   const art = productArtUrl(r.productId);
   return (
     <li className="flex flex-col rounded-2xl border border-line bg-surface p-2.5">
@@ -47,7 +47,7 @@ function ProductCard({ r }: { r: InventoryRow }) {
       )}
       <div className="mt-auto flex items-end justify-between gap-2 pt-2">
         <div className="leading-tight">
-          <div className="num text-[15px] font-extrabold">{rs(r.sellingPrice)}</div>
+          <div className="num text-[15px] font-extrabold">{rs(r.shelfPrice)}</div>
           {off ? <div className="num text-[12px] text-muted line-through">{rs(r.mrp)}</div> : null}
         </div>
         <QtyButton row={r} compact />
@@ -83,7 +83,7 @@ function BuyAgain() {
               ) : null}
               <div className="mt-1.5 line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-snug">{r.product.name}</div>
               <div className="mt-auto flex items-center justify-between gap-1 pt-1">
-                <span className="num text-[14px] font-extrabold">{rs(r.sellingPrice)}</span>
+                <span className="num text-[14px] font-extrabold">{rs(r.shelfPrice)}</span>
                 <QtyButton row={r} compact />
               </div>
             </li>

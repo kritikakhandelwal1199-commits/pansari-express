@@ -1,0 +1,15 @@
+import sys, re, json; sys.path.insert(0,''+__import__('os').path.dirname(__import__('os').path.dirname(__import__('os').path.abspath(__file__)))+'')
+from lib import *
+with browser(1280, 900) as pg:
+    login(pg, 'Compliance · Meera'); go(pg, '/compliance/hygiene/', 3000)
+    click(pg, 'Review', wait=1200); print(text(pg,'main')[:900]); print(buttons(pg))
+    pg.get_by_role('button', name='Review', exact=True).click(); pg.wait_for_timeout(1200)
+    print('---'); print(text(pg,'main')[-500:]); print(buttons(pg)); print(pg.locator('[role=dialog]').count())
+    dlg=pg.locator('[role=dialog]'); print(dlg.inner_text()[:300])
+    tx=dlg.locator('textarea, input')
+    if tx.count(): tx.first.fill('Torn packet removed; staff reminded')
+    dlg.get_by_role('button', name='Needs action').click(); pg.wait_for_timeout(1500)
+    go(pg, '/compliance/hygiene/', 2500)
+    t=text(pg,'main'); print(t[:500])
+    check('Not reviewed' not in t[:600], 'compliance reviewed the flagged checklist (Needs action)')
+done()

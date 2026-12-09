@@ -90,11 +90,11 @@ export default function CartPage() {
                 <div className="min-w-0 flex-1">
                   <div className="font-bold leading-snug">{row.product.name}</div>
                   <div className="text-[13px] text-muted">
-                    {row.product.netQuantity} · <span className="num">{rs(row.sellingPrice)}</span>
+                    {row.product.netQuantity} · <span className="num">{rs(row.shelfPrice)}</span>
                   </div>
                 </div>
                 <QtyButton row={row} />
-                <div className="num w-20 text-right font-bold">{rs(row.sellingPrice * qty)}</div>
+                <div className="num w-20 text-right font-bold">{rs(row.shelfPrice * qty)}</div>
               </li>
             ))}
           </ul>
@@ -148,6 +148,12 @@ export default function CartPage() {
             <span className={cn('num', shop.fee === 0 && 'font-bold text-leaf')}>{shop.fee === 0 ? 'FREE' : rs(shop.fee)}</span>
           </div>
           {shop.check?.freeDeliveryAbove && shop.fee > 0 ? <div className="text-[13px] text-muted">Free delivery above {rs(shop.check.freeDeliveryAbove)}</div> : null}
+          {shop.roundOff ? (
+            <div className="flex justify-between text-muted">
+              <span>Round off</span>
+              <span className="num">{shop.roundOff > 0 ? '+' : '−'}{rs(Math.abs(shop.roundOff))}</span>
+            </div>
+          ) : null}
           <div className="mt-1 flex justify-between border-t border-line pt-2 text-lg font-extrabold">
             <span>To pay</span>
             <span className="num">{rs(shop.total)}</span>

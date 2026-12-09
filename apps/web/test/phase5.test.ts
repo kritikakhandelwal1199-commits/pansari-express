@@ -40,3 +40,21 @@ describe('khata (udhaar) flow', () => {
     await expect(c.listKhata()).rejects.toThrow(/shop owner and staff/);
   });
 });
+
+describe('cart total matches the bill', () => {
+  it('a GST-exclusive product costs the customer exactly what the shop showed', async () => {
+    const c = fresh();
+    await c.verifyOtp('demo:+919999999994', '123456'); // Priya
+    const cat = await c.shopCatalog('S1');
+    const atta = cat.find((r) => r.productId === 'atta-5kg')!;
+    const namak = cat.find((r) => r.productId === 'namak-1kg')!;
+    expect(atta.product.taxType).toBe('EXCLUSIVE');
+    expect(atta.shelfPrice).toBeGreaterThan(atta.sellingPrice);
+    const shown = atta.shelfPrice + namak.shelfPrice;
+    const r = await c.placeOrder({ addressId: 'a-home', storeId: 'S1', items: [{ productId: 'atta-5kg', qty: 1 }, { productId: 'namak-1kg', qty: 1 }], paymentMethod: 'COD' });
+    const o = (await c.getOrder(r.orderId))!;
+    expect(o.itemsTotal).toBe(shown);
+    const fee = o.charges.reduce((a, x) => a + x.amount, 0);
+    expect(o.grandTotal).toBe(Math.round((shown + fee) / 100) * 100); // the cart shows this rounded figure
+  });
+});

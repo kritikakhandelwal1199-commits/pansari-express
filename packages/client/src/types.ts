@@ -62,7 +62,10 @@ export interface InventoryRow {
   storeId: string;
   productId: string;
   product: ProductInfo;
+  /** Price as stored (excludes GST when product.taxType is EXCLUSIVE). Owners edit this. */
   sellingPrice: number;
+  /** What the customer pays per unit, GST included — show this on shelves, cards, carts and the POS. */
+  shelfPrice: number;
   mrp: number;
   onHand: number;
   reorderThreshold: number;

@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { ErrorNote, useToast } from '@/components/common';
-import { PageHead } from '@/components/seller';
+import { PageHead, useSeller } from '@/components/seller';
 import { Badge, Card, EmptyState, Select, Skeleton } from '@/components/ui';
 import { useData, useResource } from '@/lib/data/provider';
 import type { TicketRow } from '@/lib/data/types';
@@ -13,6 +13,8 @@ export default function SupportPage() {
   const data = useData();
   const toast = useToast();
   const tickets = useResource(() => data.listSupportTickets(), [data]);
+  const { stores } = useSeller();
+  const storeName = (id: string) => stores.find((s) => s.storeId === id)?.name ?? id;
 
   async function setStatus(t: TicketRow, status: TicketRow['status']) {
     try {
@@ -47,8 +49,8 @@ export default function SupportPage() {
             </div>
             <div className="num text-[13px] text-muted">
               {fmtTime(t.createdMs)} · {t.creatorRole.replace('_', ' ')}
-              {t.orderId ? ` · order ${t.orderId}` : ''}
-              {t.storeId ? ` · store ${t.storeId}` : ''}
+              {t.orderId ? ` · order #${t.orderId}` : ''}
+              {t.storeId ? ` · ${storeName(t.storeId)}` : ''}
             </div>
             <details className="text-sm">
               <summary className="cursor-pointer font-semibold text-kum">Chat transcript ({t.transcript.length})</summary>

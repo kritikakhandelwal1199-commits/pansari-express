@@ -1,0 +1,22 @@
+import sys, re, json; sys.path.insert(0,''+__import__('os').path.dirname(__import__('os').path.dirname(__import__('os').path.abspath(__file__)))+'')
+from lib import *
+def receive(pg, batch, qty, mfg, exp, price, mrp):
+    go(pg, '/staff/receive/', 3000)
+    pg.get_by_placeholder('SUP-INV-4471').fill('TEST-PO-001')
+    f=pg.get_by_placeholder('Scan barcode or type a name'); f.fill('8901234500048'); f.press('Enter'); pg.wait_for_timeout(1200)
+    pg.get_by_label('Batch number').fill(batch); pg.get_by_label('Quantity (PAC)').fill(str(qty))
+    pg.get_by_label('Mfg date').fill(mfg); pg.get_by_label(re.compile('Expiry date')).fill(exp)
+    pg.get_by_label(re.compile('Purchase price')).fill(str(price)); pg.get_by_label(re.compile('MRP')).fill(str(mrp))
+    pg.get_by_role('button', name='Add to stock').click(); pg.wait_for_timeout(2000)
+    return pg.inner_text('body')
+with browser(390, 844) as pg:
+    t=receive(pg, 'KP-EXPIRED', 5, '2025-01-01', '2025-12-31', 60, 95)
+    check(re.search(r'expired|past', t, re.I) is not None, 'already-expired batch is refused at receiving')
+    t=receive(pg, 'KP-MRPHIGH', 5, '2026-11-01', '2027-06-30', 120, 95)
+    print([l for l in t.split('\n') if re.search('MRP|price|purchase', l, re.I)][:4])
+    t=receive(pg, 'KP-SOON', 10, '2026-11-01', '2026-12-25', 60, 95)
+    check(re.search(r'(Received|Added|added).*10', t) is not None or 'KP-SOON' in t, 'new batch KP-SOON received (10 units)')
+    login(pg, 'Shop owner'); go(pg, '/seller/inventory/', 3000)
+    t=text(pg,'main'); i=t.find('Kapur'); print(t[i:i+200])
+    check('KP-SOON' in t[i:i+300], 'stock list now shows KP-SOON as the next batch to sell (earliest expiry first)')
+done()

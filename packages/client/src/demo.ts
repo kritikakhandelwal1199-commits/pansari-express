@@ -6,6 +6,7 @@
  * State persists in localStorage when available.
  */
 import {
+  shelfPrice,
   khataAccountId,
   KhataError,
   planKhataCharge,
@@ -768,7 +769,7 @@ export class DemoDataClient implements DataClient {
   private row(r: InvRec, now = Date.now()): InventoryRow {
     const d = deriveInventory(this.st.batches[inventoryDocId(r.storeId, r.productId)] ?? [], r.reorderThreshold, now);
     const { vendorId: _v, ...product } = this.st.products[r.productId]!;
-    return { storeId: r.storeId, productId: r.productId, product, sellingPrice: r.sellingPrice, mrp: r.mrp, onHand: d.onHand, reorderThreshold: r.reorderThreshold, aisleBinCode: r.aisleBinCode, isListed: r.isListed, lowStock: d.lowStock, nearestExpiryMs: d.nearestExpiryMs, nextBatchNumber: d.nextBatchNumber };
+    return { storeId: r.storeId, productId: r.productId, product, sellingPrice: r.sellingPrice, shelfPrice: shelfPrice(r.sellingPrice, product.taxType, product.gstSlab), mrp: r.mrp, onHand: d.onHand, reorderThreshold: r.reorderThreshold, aisleBinCode: r.aisleBinCode, isListed: r.isListed, lowStock: d.lowStock, nearestExpiryMs: d.nearestExpiryMs, nextBatchNumber: d.nextBatchNumber };
   }
   async listInventory(storeId: string) {
     const u = this.me();

@@ -657,7 +657,7 @@ export function HygieneList({ rows, onReview }: { rows: HygieneRow[]; onReview?:
               </span>
             </span>
             <span className="flex flex-wrap gap-1">
-              {h.flagged ? <Badge tone="bad">{h.answers.filter((a) => !a.ok).length ? `${h.answers.filter((a) => !a.ok).length} problem(s)` : 'Temperature out of range'}</Badge> : <Badge tone="good">All OK</Badge>}
+              {h.flagged ? <Badge tone="bad">{h.answers.filter((a) => !a.ok).length ? `${h.answers.filter((a) => !a.ok).length} ${h.answers.filter((a) => !a.ok).length === 1 ? 'problem' : 'problems'}` : 'Temperature out of range'}</Badge> : <Badge tone="good">All OK</Badge>}
               <Badge tone={HC_STATUS[h.reviewStatus].tone}>{HC_STATUS[h.reviewStatus].label}</Badge>
             </span>
           </button>

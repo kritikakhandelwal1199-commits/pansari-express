@@ -15,6 +15,7 @@ import {
   planKhataCharge,
   planKhataPayment,
   salesByDay,
+  shelfPrice,
   summarizeGstr1,
   topItems,
   validateKhataAccount,
@@ -124,5 +125,16 @@ describe('GSTR-1 JSON', () => {
     expect(j.b2cs[0].txval + j.b2cs[0].camt + j.b2cs[0].samt).toBeCloseTo(1120, 1);
     expect(j.hsn.hsn_b2c[0]).toMatchObject({ hsn_sc: '08021200', qty: 2, rt: 12 });
     expect(j.doc_issue.doc_det[0].docs[0]).toMatchObject({ from: 'PX/26-27/000001', totnum: 1, net_issue: 1 });
+  });
+});
+
+describe('shelf price (what the customer is shown)', () => {
+  it('adds GST to exclusive prices exactly like the invoice does', () => {
+    expect(shelfPrice(24500, 'EXCLUSIVE', 5)).toBe(25726);
+    expect(shelfPrice(24500, 'INCLUSIVE', 5)).toBe(24500);
+    expect(shelfPrice(0, 'EXCLUSIVE', 18)).toBe(0);
+    const inv = computeInvoice([{ productId: 'a', name: 'Atta', hsnCode: '1101', qty: 1, unit: 'PAC', unitPrice: 24500, taxType: 'EXCLUSIVE', gstSlab: 5 }], { sellerStateCode: '08', placeOfSupplyStateCode: '08' } as never);
+    expect(inv.totals.grandTotal + 0).toBeGreaterThan(0);
+    expect(inv.lines[0]!.total).toBe(shelfPrice(24500, 'EXCLUSIVE', 5));
   });
 });

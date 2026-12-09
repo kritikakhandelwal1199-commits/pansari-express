@@ -15,7 +15,7 @@ const TILE: Record<string, string> = { preg: 'bg-[#fde7ea]', pooja: 'bg-[#fff1cc
 
 function Product({ r }: { r: InventoryRow }) {
   const art = productArt(r.productId);
-  const off = r.mrp > r.sellingPrice ? Math.round(((r.mrp - r.sellingPrice) / r.mrp) * 100) : 0;
+  const off = r.mrp > r.shelfPrice ? Math.round(((r.mrp - r.shelfPrice) / r.mrp) * 100) : 0;
   return (
     <View className="m-1.5 flex-1 rounded-2xl border border-line bg-surface p-2.5">
       <View className={`h-24 items-center justify-center overflow-hidden rounded-xl ${TILE[r.product.category] ?? 'bg-surface-2'}`}>
@@ -35,7 +35,7 @@ function Product({ r }: { r: InventoryRow }) {
       <Text numberOfLines={1} className="text-xs text-muted">{r.product.nameHi ?? ' '}</Text>
       <View className="mt-2 flex-row items-end justify-between">
         <View>
-          <Text className="text-[15px] font-extrabold text-ink">{rs(r.sellingPrice)}</Text>
+          <Text className="text-[15px] font-extrabold text-ink">{rs(r.shelfPrice)}</Text>
           {off ? <Text className="text-xs text-muted line-through">{rs(r.mrp)}</Text> : null}
         </View>
         <QtyButton row={r} />
@@ -62,7 +62,7 @@ function BuyAgain() {
           <View key={r.productId} className="w-36 rounded-2xl border border-line bg-surface p-2">
             <Text numberOfLines={2} className="min-h-[34px] text-[13px] font-bold text-ink">{r.product.name}</Text>
             <View className="mt-1 flex-row items-center justify-between">
-              <Text className="text-[14px] font-extrabold text-ink">{rs(r.sellingPrice)}</Text>
+              <Text className="text-[14px] font-extrabold text-ink">{rs(r.shelfPrice)}</Text>
               <QtyButton row={r} />
             </View>
           </View>

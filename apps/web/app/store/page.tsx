@@ -272,8 +272,8 @@ function Shop({ store, onBill, qrExp }: { store: StoreInfo; onBill: (b: InvoiceR
                   {r.product.nameHi ? <div className="text-[13px] text-muted" lang="hi">{r.product.nameHi}</div> : null}
                 </div>
                 <div className="text-right">
-                  <div className="num text-[17px] font-extrabold">{rs(r.sellingPrice)}</div>
-                  {r.mrp > r.sellingPrice ? <div className="num text-[12px] text-muted line-through">{rs(r.mrp)}</div> : null}
+                  <div className="num text-[17px] font-extrabold">{rs(r.shelfPrice)}</div>
+                  {r.mrp > r.shelfPrice ? <div className="num text-[12px] text-muted line-through">{rs(r.mrp)}</div> : null}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[12px]">

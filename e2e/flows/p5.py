@@ -1,0 +1,33 @@
+from playwright.sync_api import sync_playwright
+B='http://localhost:8770/pansari-express'
+errs=[]
+with sync_playwright() as p:
+    b=p.chromium.launch(); pg=b.new_page(viewport={'width':1280,'height':900})
+    pg.on('pageerror',lambda e:errs.append('PAGEERR '+str(e)))
+    pg.on('console',lambda m: m.type=='error' and errs.append(m.text[:200]))
+    pg.goto(B+'/login/'); pg.wait_for_timeout(4000)
+    pg.get_by_text('Shop owner',exact=False).first.click(); pg.wait_for_timeout(3000)
+    pg.goto(B+'/seller/'); pg.wait_for_timeout(5000)
+    t=pg.inner_text('main'); print('DASH', 'Last 7 days' in t, 'Best sellers' in t, 'Khata to collect' in t)
+    pg.screenshot(path='/tmp/p5_dash.png', full_page=True)
+    pg.goto(B+'/seller/khata/'); pg.wait_for_timeout(3000)
+    t=pg.inner_text('main'); print('KHATA', 'Sharma ji' in t, 'To collect' in t)
+    pg.screenshot(path='/tmp/p5_khata.png', full_page=True)
+    pg.get_by_role('button',name='Receive payment').first.click(); pg.wait_for_timeout(800)
+    pg.get_by_role('button',name='Record payment').click(); pg.wait_for_timeout(1500)
+    print('PAY', pg.inner_text('body').count('received from'))
+    pg.goto(B+'/pos/'); pg.wait_for_timeout(4000)
+    pg.get_by_role('button',name='Chai patti').first.click(); pg.wait_for_timeout(500)
+    pg.get_by_role('button',name='Khata').click(); pg.wait_for_timeout(1500)
+    pg.get_by_placeholder('Customer name or mobile').fill('meena'); pg.wait_for_timeout(500)
+    pg.get_by_role('button',name='Meena aunty').click(); pg.wait_for_timeout(300)
+    pg.get_by_role('button',name='khata — print bill').click(); pg.wait_for_timeout(3000)
+    t=pg.inner_text('body'); print('POSBILL', 'Bill saved' in t or 'Tax invoice' in t)
+    pg.screenshot(path='/tmp/p5_pos.png')
+    pg.goto(B+'/seller/invoices/'); pg.wait_for_timeout(3000)
+    pg.get_by_role('tab',name='GSTR-1 summary').click(); pg.wait_for_timeout(800)
+    with pg.expect_download() as d:
+        pg.get_by_role('button',name='GSTR-1 JSON').click()
+    import json; j=json.load(open(d.value.path())); print('GSTR1', j.get('gstin'), j.get('fp'), list(j.keys()))
+    b.close()
+print('ERRORS', errs[:8])

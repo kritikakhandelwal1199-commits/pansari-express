@@ -75,7 +75,7 @@ export function HygieneItem({ h, onReview }: { h: HygieneRow; onReview?: () => v
       <Text className="font-bold text-ink">{HYGIENE_KIND_LABEL[h.kind]}</Text>
       <Text className="text-xs text-muted">{h.storeName ?? h.storeId} · {fmtTime(h.submittedMs)} · {h.submittedByName ?? 'staff'}{h.temperatureC !== null ? ` · ${h.temperatureC}°C` : ''}</Text>
       <View className="flex-row flex-wrap gap-1">
-        <Badge label={h.flagged ? (bad ? `${bad} problem(s)` : 'Temperature out of range') : 'All OK'} tone={h.flagged ? 'bad' : 'good'} />
+        <Badge label={h.flagged ? (bad ? `${bad} ${bad === 1 ? 'problem' : 'problems'}` : 'Temperature out of range') : 'All OK'} tone={h.flagged ? 'bad' : 'good'} />
         <Badge label={STATUS[h.reviewStatus].label} tone={STATUS[h.reviewStatus].tone} />
       </View>
       {h.reviewNote ? <Text className="text-sm font-semibold text-danger">Compliance: {h.reviewNote}</Text> : null}

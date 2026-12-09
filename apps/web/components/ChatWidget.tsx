@@ -84,7 +84,7 @@ export function ChatWidget({ role, storeId, className, lift }: { role: Role | 'a
           const q = a.query.toLowerCase();
           const hits = rows.filter((r) => `${r.product.name} ${r.product.nameHi ?? ''} ${r.product.brand ?? ''}`.toLowerCase().includes(q)).slice(0, 4);
           if (!hits.length) return { from: 'bot', text: `I could not find "${a.query}" here. Try another name, or ask a person.` };
-          return { from: 'bot', text: hits.map((h) => `${h.product.name}: ${h.onHand > 0 ? `${h.onHand} in stock at ${rs(h.sellingPrice)}` : 'out of stock'}`).join('\n') };
+          return { from: 'bot', text: hits.map((h) => `${h.product.name}: ${h.onHand > 0 ? `${h.onHand} in stock at ${rs(h.shelfPrice)}` : 'out of stock'}`).join('\n') };
         } catch (e) {
           return { from: 'bot', text: errMsg(e) };
         }

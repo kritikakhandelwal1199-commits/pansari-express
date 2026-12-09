@@ -28,7 +28,7 @@ export default function Help() {
       push({ from: 'bot', text: `Order ${o.orderId} (${rs(o.grandTotal)}) is ${ORDER_STATUS[o.status].label.toLowerCase()}.${o.deliveryOtp ? ` Your delivery code is ${o.deliveryOtp}.` : ''}`, open: `/order/${o.orderId}` });
     } else if (a.type === 'STOCK_CHECK') {
       const hits = shop.catalog.filter((r) => `${r.product.name} ${r.product.nameHi ?? ''}`.toLowerCase().includes(a.query.toLowerCase())).slice(0, 4);
-      push({ from: 'bot', text: hits.length ? hits.map((h) => `${h.product.name}: ${h.onHand > 0 ? `${h.onHand} in stock at ${rs(h.sellingPrice)}` : 'out of stock'}`).join('\n') : `I could not find "${a.query}".` });
+      push({ from: 'bot', text: hits.length ? hits.map((h) => `${h.product.name}: ${h.onHand > 0 ? `${h.onHand} in stock at ${rs(h.shelfPrice)}` : 'out of stock'}`).join('\n') : `I could not find "${a.query}".` });
     } else if (a.type === 'ESCALATE') {
       if (ticketed) return push({ from: 'bot', text: 'A ticket is already open for this chat.' });
       try {

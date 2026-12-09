@@ -106,7 +106,7 @@ function InventoryInner() {
                 </Td>
                 <Td className="num">{r.aisleBinCode || <span className="text-muted">—</span>}</Td>
                 <Td className="num text-right">
-                  {r.sellingPrice ? <span className="font-semibold">{rs(r.sellingPrice)}</span> : <Badge tone="bad">No price</Badge>}
+                  {r.sellingPrice ? <span className="font-semibold">{rs(r.sellingPrice)}{r.product.taxType === 'EXCLUSIVE' ? <span className="block text-[11px] font-normal text-muted">+ GST = {rs(r.shelfPrice)}</span> : null}</span> : <Badge tone="bad">No price</Badge>}
                   <div className="text-[12px] text-muted">MRP {rs(r.mrp)}</div>
                 </Td>
                 <Td className="num text-right">

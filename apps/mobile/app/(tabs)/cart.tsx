@@ -58,10 +58,10 @@ export default function Cart() {
           <View key={row.productId} className="flex-row items-center gap-3">
             <View className="flex-1">
               <Text className="font-bold text-ink">{row.product.name}</Text>
-              <Text className="text-xs text-muted">{rs(row.sellingPrice)}</Text>
+              <Text className="text-xs text-muted">{rs(row.shelfPrice)}</Text>
             </View>
             <QtyButton row={row} />
-            <Text className="w-20 text-right font-bold text-ink">{rs(row.sellingPrice * qty)}</Text>
+            <Text className="w-20 text-right font-bold text-ink">{rs(row.shelfPrice * qty)}</Text>
           </View>
         ))}
       </Card>
@@ -88,6 +88,7 @@ export default function Cart() {
         <Text className="mb-1 text-[16px] font-bold text-ink">Bill details</Text>
         <Row l="Items total" r={rs(shop.itemsTotal)} />
         <Row l="Delivery charge" r={shop.fee ? rs(shop.fee) : 'FREE'} />
+        {shop.roundOff ? <Row l="Round off" r={`${shop.roundOff > 0 ? '+' : '−'}${rs(Math.abs(shop.roundOff))}`} /> : null}
         <View className="mt-1 border-t border-line pt-2">
           <Row l="To pay" r={rs(shop.total)} bold />
         </View>

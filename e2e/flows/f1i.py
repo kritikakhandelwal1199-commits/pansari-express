@@ -1,0 +1,25 @@
+import sys, re, json; sys.path.insert(0,''+__import__('os').path.dirname(__import__('os').path.dirname(__import__('os').path.abspath(__file__)))+'')
+from lib import *
+d=json.load(open('/tmp/f1.json')); oid=d['oid']
+with browser(390, 844) as pg:
+    go(pg, '/rider/', 3000)
+    pg.get_by_role('button', name=re.compile('Deliver')).first.click(); pg.wait_for_timeout(1000)
+    dlg=pg.locator('[role=dialog]'); dlg.locator('input').first.fill('0000')
+    dlg.get_by_role('button', name='Delivered').click(); pg.wait_for_timeout(2000)
+    t=pg.inner_text('body')
+    check(re.search(r'(wrong|incorrect|does not match|not match|Wrong)', t) is not None, 'wrong delivery code is refused')
+    check('#o-1oVJlH' in text(pg,'main').split('Delivered today')[0], 'order still on the way after wrong code')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(500)
+    login(pg, 'Shop owner'); go(pg, '/seller/riders/', 3000)
+    card=pg.locator('main div').filter(has_text='Vikram Singh').filter(has=pg.get_by_role('button', name='Receive cash')).last
+    print(card.inner_text()[:200])
+    card.get_by_role('button', name='Receive cash').click(); pg.wait_for_timeout(800)
+    dlg=pg.locator('[role=dialog]'); print(dlg.inner_text()[:200])
+    dlg.get_by_role('button', name='Confirm cash received').click(); pg.wait_for_timeout(2500)
+    t=pg.inner_text('body'); print([l for l in t.split('\n') if 'Received' in l][:2])
+    check(re.search(r'Received ₹240\.00 from Vikram', t) is not None, 'owner received ₹240 from the rider')
+    login(pg, 'Customer · Priya'); go(pg, '/shop/orders/view/?id='+oid, 3000)
+    t=text(pg,'main'); print(t[:400])
+    check('Delivered' in t, 'customer sees the order delivered')
+    check(re.search(r'PX/\d\d-\d\d/\d+', t) is not None, 'customer sees the GST invoice number')
+    print(buttons(pg))
