@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
-import { Bike, KeyRound, Loader2, MapPin, Phone, RefreshCw } from 'lucide-react';
-import { nextForwardStatus, operatorCanCancel, riderHasPicked, type OrderStatus } from '@pansari/shared';
+import { Bike, KeyRound, Loader2, MapPin, MessageCircle, Phone, RefreshCw } from 'lucide-react';
+import { nextForwardStatus, operatorCanCancel, orderUpdateText, whatsappLink, riderHasPicked, type OrderStatus } from '@pansari/shared';
 import { PodPhoto, RiderPicker, RiderTracker } from '@/components/phase4';
 import { ErrorNote, useToast } from '@/components/common';
 import { PageHead, useSeller } from '@/components/seller';
@@ -111,6 +111,11 @@ export default function OnlineOrdersPage() {
                 {o.customerName || o.customerPhone ? (
                   <div className="flex items-center gap-2">
                     <Phone className="size-4 text-muted" /> {o.customerName ?? 'Customer'} {o.customerPhone ? <a className="num font-semibold text-kum" href={`tel:${o.customerPhone}`}>{o.customerPhone}</a> : null}
+                    {o.customerPhone ? (
+                      <a className="ml-auto inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[12px] font-semibold hover:border-leaf" target="_blank" rel="noreferrer" href={whatsappLink(o.customerPhone, orderUpdateText(o.status, { storeName: o.storeName, orderId: o.orderId, grandTotal: o.grandTotal, codDue: o.payment.method === 'COD' && o.payment.status !== 'PAID' }))}>
+                        <MessageCircle className="size-3.5 text-leaf" /> WhatsApp update
+                      </a>
+                    ) : null}
                   </div>
                 ) : null}
                 {o.deliveryAddress ? (

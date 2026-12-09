@@ -44,7 +44,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions }
 import { connectStorageEmulator, getDownloadURL, getStorage, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
 import { buildPickList, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
-import type { Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
+import type { Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
 import { DataError } from './types';
 
 export interface FirebaseClientConfig {
@@ -928,6 +928,39 @@ export class FirebaseDataClient implements DataClient {
   }
   async completeRecall(recallId: string) {
     await this.call(this.staff, 'completeRecall')({ recallId });
+  }
+
+  /* ---------------------------------------------- khata (udhaar) */
+  private khataFrom(d: { id: string; get(f: string): any }): KhataAccountRow {
+    return { accountId: d.id, vendorId: d.get('vendorId'), name: d.get('name'), phone: d.get('phone'), creditLimit: Number(d.get('creditLimit') ?? 0), balance: Number(d.get('balance') ?? 0), note: d.get('note') ?? null, lastEntryMs: ms(d.get('lastEntryAt')), createdMs: ms(d.get('createdAt')) ?? 0 };
+  }
+  private khataEntryFrom(d: { id: string; get(f: string): any }): KhataEntryRow {
+    return { entryId: d.id, accountId: d.get('accountId'), kind: d.get('kind'), amount: Number(d.get('amount')), balanceAfter: Number(d.get('balanceAfter')), method: d.get('method') ?? null, invoiceNo: d.get('invoiceNo') ?? null, note: d.get('note') ?? null, atMs: ms(d.get('at')) ?? 0 };
+  }
+  async listKhata() {
+    const u = this.user();
+    const snap = await getDocs(query(collection(this.staff.db, COL.khataAccounts), where('vendorId', '==', u.vendorId ?? '-'), limit(1000)));
+    return snap.docs.map((d) => this.khataFrom(d));
+  }
+  saveKhataAccount(input: KhataAccountInput) {
+    return this.call<KhataAccountInput, KhataAccountRow>(this.staff, 'saveKhataAccount')(input);
+  }
+  recordKhataPayment(input: { accountId: string; amount: number; method: 'CASH' | 'UPI'; note?: string | null }) {
+    return this.call<typeof input, { balance: number }>(this.staff, 'recordKhataPayment')(input);
+  }
+  async listKhataEntries(accountId: string) {
+    const u = this.user();
+    const snap = await getDocs(query(collection(this.staff.db, COL.khataEntries), where('vendorId', '==', u.vendorId ?? '-'), where('accountId', '==', accountId), orderBy('at', 'desc'), limit(100)));
+    return snap.docs.map((d) => this.khataEntryFrom(d));
+  }
+  async myKhata() {
+    const u = this.user();
+    if (!u.phone) return { accounts: [], entries: [] };
+    const [acc, ent] = await Promise.all([
+      getDocs(query(collection(this.staff.db, COL.khataAccounts), where('phone', '==', u.phone), limit(10))),
+      getDocs(query(collection(this.staff.db, COL.khataEntries), where('phone', '==', u.phone), orderBy('at', 'desc'), limit(30))),
+    ]);
+    return { accounts: acc.docs.map((d) => this.khataFrom(d)), entries: ent.docs.map((d) => this.khataEntryFrom(d)) };
   }
 
   /* ---------------------------------------------- support */

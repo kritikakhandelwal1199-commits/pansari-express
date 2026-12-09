@@ -41,6 +41,10 @@ export const COL = {
   complianceChecks: 'compliance_checks',
   recalls: 'recalls',
   payouts: 'payouts',
+  /** khata_accounts/{vendorId_mobile10} — customer credit (udhaar) accounts. Server-written. */
+  khataAccounts: 'khata_accounts',
+  /** khata_entries/{id} — append-only credit sales and payments. Server-written. */
+  khataEntries: 'khata_entries',
   auditLogs: 'audit_logs',
   platformConfig: 'platform_config',
 } as const;
@@ -300,7 +304,8 @@ export interface TempCartDoc {
 }
 
 export type SalesChannel = 'ONLINE' | 'OFFLINE_QR' | 'POS_WALKIN';
-export type PaymentMethod = 'UPI_INTENT' | 'UPI_QR' | 'CARD' | 'COD' | 'CASH' | 'WALLET';
+/** KHATA = counter bill on the customer's credit account (udhaar). */
+export type PaymentMethod = 'UPI_INTENT' | 'UPI_QR' | 'CARD' | 'COD' | 'CASH' | 'WALLET' | 'KHATA';
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' | 'PARTIALLY_REFUNDED';
 export type OrderStatus =
   | 'PLACED'

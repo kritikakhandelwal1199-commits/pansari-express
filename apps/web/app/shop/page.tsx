@@ -2,10 +2,11 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bike, Flower2, Gem, Heart, Home as HomeIcon, Nut, Search, ShoppingBag, TriangleAlert } from 'lucide-react';
-import { CATEGORY_LABELS } from '@pansari/shared';
+import { Bike, Flower2, History, Gem, Heart, Home as HomeIcon, Nut, Search, ShoppingBag, TriangleAlert } from 'lucide-react';
+import { buyAgainList, CATEGORY_LABELS } from '@pansari/shared';
 import { QtyButton, useShop } from '@/components/shop';
 import { Input, Skeleton } from '@/components/ui';
+import { useData, useResource } from '@/lib/data/provider';
 import { productArtUrl, type InventoryRow } from '@/lib/data/types';
 import { cn, rs } from '@/lib/utils';
 
@@ -52,6 +53,44 @@ function ProductCard({ r }: { r: InventoryRow }) {
         <QtyButton row={r} compact />
       </div>
     </li>
+  );
+}
+
+/** Things this customer bought before that the chosen store has in stock now. */
+function BuyAgain() {
+  const shop = useShop();
+  const data = useData();
+  const orders = useResource(() => (shop.isCustomer ? data.myOrders() : Promise.resolve([])), [data, shop.isCustomer, shop.user?.uid]);
+  const byId = new Map(shop.catalog.map((r) => [r.productId, r]));
+  const rows = buyAgainList((orders.data ?? []).map((o) => ({ status: o.status, createdMs: o.placedMs, lines: o.lines })), 12)
+    .map((b) => byId.get(b.productId))
+    .filter((r): r is InventoryRow => !!r && r.onHand > 0)
+    .slice(0, 8);
+  if (!rows.length) return null;
+  return (
+    <section className="mt-3" aria-label="Buy again">
+      <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold">
+        <History className="size-4 text-kum" /> Buy again
+      </h2>
+      <ul className="-mx-4 mt-2 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+        {rows.map((r) => {
+          const art = productArtUrl(r.productId);
+          return (
+            <li key={r.productId} className="flex w-[150px] shrink-0 flex-col rounded-2xl border border-line bg-surface p-2">
+              {art ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={art} alt="" className="aspect-[4/3] w-full rounded-xl object-cover" loading="lazy" />
+              ) : null}
+              <div className="mt-1.5 line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-snug">{r.product.name}</div>
+              <div className="mt-auto flex items-center justify-between gap-1 pt-1">
+                <span className="num text-[14px] font-extrabold">{rs(r.sellingPrice)}</span>
+                <QtyButton row={r} compact />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -108,6 +147,8 @@ export default function ShopPage() {
           ))}
         </div>
       </div>
+
+      {!q && !cat ? <BuyAgain /> : null}
 
       {cat === 'preg' ? <p className="mt-2 rounded-xl bg-haldi/20 px-3 py-2 text-[13px]">Pregnancy and post-delivery herbs — use as advised by your doctor or vaidya.</p> : null}
 

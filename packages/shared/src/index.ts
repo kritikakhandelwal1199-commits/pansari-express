@@ -18,3 +18,6 @@ export * from './ops/riders.js';
 export * from './ops/picking.js';
 export * from './ops/compliance.js';
 export * from './ops/extras.js';
+export * from './ops/khata.js';
+export * from './ops/insights.js';
+export * from './gst/gstr1Json.js';

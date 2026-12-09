@@ -23,6 +23,7 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   CARD: 'Card',
   COD: 'Cash on delivery',
   WALLET: 'Wallet',
+  KHATA: 'Khata (credit)',
 };
 
 export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: Tone }> = {

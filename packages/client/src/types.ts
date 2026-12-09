@@ -151,9 +151,45 @@ export interface SaleInput {
   channel: 'POS_WALKIN' | 'OFFLINE_QR';
   items?: { productId: string; qty: number }[];
   tempCartId?: string;
-  payment: { method: 'CASH' | 'UPI_QR' | 'CARD'; providerRef?: string | null };
+  payment: { method: 'CASH' | 'UPI_QR' | 'CARD' | 'KHATA'; providerRef?: string | null };
   buyer?: { name?: string | null; gstin?: string | null; address?: string | null };
   simulateOutcome?: 'success' | 'fail';
+  /** Required when payment.method is KHATA: the customer's credit account. Counter only. */
+  khataAccountId?: string;
+}
+
+/* ------------------------------------------------------------------ khata (udhaar) */
+export interface KhataAccountRow {
+  accountId: string;
+  vendorId: string;
+  name: string;
+  phone: string;
+  creditLimit: number;
+  balance: number;
+  note: string | null;
+  lastEntryMs: number | null;
+  createdMs: number;
+}
+export interface KhataEntryRow {
+  entryId: string;
+  accountId: string;
+  kind: 'CREDIT_SALE' | 'PAYMENT' | 'OPENING';
+  amount: number;
+  balanceAfter: number;
+  method: 'CASH' | 'UPI' | null;
+  invoiceNo: string | null;
+  note: string | null;
+  atMs: number;
+}
+export interface KhataAccountInput {
+  /** Set to edit an account; the phone of an existing account can't change. */
+  accountId?: string;
+  name: string;
+  phone: string;
+  creditLimit: number;
+  note?: string | null;
+  /** New accounts only: dues carried over from the paper khata. */
+  openingBalance?: number;
 }
 
 export interface SaleResult {
@@ -601,6 +637,14 @@ export interface DataClient {
   listRecalls(): Promise<RecallRow[]>;
   createRecall(input: RecallInput): Promise<RecallResult>;
   completeRecall(recallId: string): Promise<void>;
+
+  /* khata (udhaar) — shop owner + staff; customers see their own */
+  listKhata(): Promise<KhataAccountRow[]>;
+  saveKhataAccount(input: KhataAccountInput): Promise<KhataAccountRow>;
+  recordKhataPayment(input: { accountId: string; amount: number; method: 'CASH' | 'UPI'; note?: string | null }): Promise<{ balance: number }>;
+  listKhataEntries(accountId: string): Promise<KhataEntryRow[]>;
+  /** Customer: their khata at the shop (matched by their mobile number), with recent entries. */
+  myKhata(): Promise<{ accounts: KhataAccountRow[]; entries: KhataEntryRow[] }>;
 
   /* support (all roles) */
   createSupportTicket(input: TicketInput): Promise<{ ticketId: string }>;

@@ -6,6 +6,13 @@
  * State persists in localStorage when available.
  */
 import {
+  khataAccountId,
+  KhataError,
+  planKhataCharge,
+  planKhataPayment,
+  validateKhataAccount,
+  type KhataAccount,
+  type KhataEntry,
   CHECKOUT_TOKEN_TTL_SECONDS,
   DEMO_HSN,
   DEMO_PRODUCTS,
@@ -93,7 +100,7 @@ import {
   HYGIENE_QUESTIONS,
 } from '@pansari/shared';
 import { LocalGeoProvider, MockGstProvider } from '@pansari/adapters';
-import type { Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
+import type { Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
 import { DataError } from './types';
 
 const KEY = 'pansari-demo-v3';
@@ -194,6 +201,8 @@ interface State {
   hygiene: HygieneRec[];
   /** Demo: a few days of orders, bills and deliveries were generated (see ensureHistory). */
   historyV1?: boolean;
+  /* Phase 5 */
+  khata: { accounts: KhataAccount[]; entries: KhataEntry[] };
 }
 
 const ACCOUNTS: { phone: string; label: string; note: string; user: Omit<AppUser, 'uid' | 'phone' | 'isAnonymous'> }[] = [
@@ -236,6 +245,8 @@ function seed(): State {
     recalls: [],
     payouts: [],
     hygiene: [],
+    // filled with sample khata accounts by migrate()
+    khata: undefined as unknown as State['khata'],
   };
   for (const a of ACCOUNTS) st.users[a.phone] = { uid: `u-${a.phone.slice(-4)}`, phone: a.phone, isAnonymous: false, ...a.user };
   st.profiles['u-9994'] = {
@@ -294,6 +305,27 @@ function migrate(st: State, now = Date.now()): State {
   st.recalls ??= [];
   st.payouts ??= [];
   st.hygiene ??= [];
+  if (!st.khata?.accounts) {
+    const day = 86_400_000;
+    const V = DEMO_VENDOR.vendorId;
+    const mk = (name: string, phone: string, limit: number, dues: [number, number, string][], note: string | null = null) => {
+      const acc: KhataAccount = { accountId: khataAccountId(V, phone), vendorId: V, name, phone, creditLimit: limit, balance: 0, note, lastEntryMs: null, createdMs: now - 40 * day };
+      const entries: KhataEntry[] = [];
+      for (const [i, [amount, daysAgo, label]] of dues.entries()) {
+        acc.balance += amount;
+        acc.lastEntryMs = now - daysAgo * day;
+        entries.push({ entryId: `ke-${phone.slice(-4)}-${i}`, accountId: acc.accountId, vendorId: V, phone, kind: i === 0 ? 'OPENING' : amount > 0 ? 'CREDIT_SALE' : 'PAYMENT', amount, balanceAfter: acc.balance, method: amount < 0 ? 'CASH' : null, invoiceNo: null, note: label, byUid: 'system', atMs: acc.lastEntryMs });
+      }
+      return { acc, entries };
+    };
+    const rows = [
+      mk('Sharma ji (Johari Bazaar)', '+919829012345', 500000, [[120000, 21, 'Carried over from the paper khata'], [65000, 9, 'Monthly ration'], [-50000, 4, 'Paid in cash']], 'Pays on the 5th'),
+      mk('Meena aunty', '+919414056789', 200000, [[42000, 12, 'Carried over from the paper khata']]),
+      mk('Gupta tea stall', '+919783011223', 0, [[30000, 30, 'Carried over from the paper khata'], [-30000, 2, 'Settled']]),
+      mk('Priya Sharma', '+919999999994', 300000, [[32000, 6, 'Carried over from the paper khata']]),
+    ];
+    st.khata = { accounts: rows.map((r) => r.acc), entries: rows.flatMap((r) => r.entries) };
+  }
   for (const a of ACCOUNTS) st.users[a.phone] ??= { uid: `u-${a.phone.slice(-4)}`, phone: a.phone, isAnonymous: false, ...a.user };
   const day = 86_400_000;
   if (!st.riders['u-9995']) {
@@ -857,6 +889,18 @@ export class DemoDataClient implements DataClient {
     } catch (e) {
       wrap(e);
     }
+    let khataAcc: KhataAccount | null = null;
+    if (i.payment.method === 'KHATA') {
+      if (isGuest) throw new DataError('Khata bills are made at the counter');
+      khataAcc = this.st.khata.accounts.find((a) => a.accountId === i.khataAccountId) ?? null;
+      if (!khataAcc) throw new DataError('Choose the customer’s khata', 'KHATA_NOT_FOUND');
+      try {
+        planKhataCharge(khataAcc, plan.computation.totals.grandTotal, store.vendorId);
+      } catch (e) {
+        if (e instanceof KhataError) throw new DataError(e.message, e.code);
+        throw e;
+      }
+    }
     // apply
     for (const w of plan.batchWrites) {
       const b = this.st.batches[inventoryDocId(store.storeId, w.productId)]!.find((x) => x.batchId === w.batchId)!;
@@ -868,6 +912,13 @@ export class DemoDataClient implements DataClient {
     if (cart) cart.status = 'CONSUMED';
 
     const rec = await this.issueInvoice({ store, orderId, nowMs, invoiceNo: plan.invoiceNo, computation: plan.computation, sellerSnapshot: plan.sellerSnapshot, buyer: plan.buyer, paymentMethod: i.payment.method, guestUid: cart?.guestUid ?? null, customerUid: null, channel: i.channel });
+    if (khataAcc) {
+      const c = planKhataCharge(khataAcc, plan.computation.totals.grandTotal, store.vendorId);
+      khataAcc.balance = c.balanceAfter;
+      khataAcc.lastEntryMs = nowMs;
+      this.st.khata.entries.unshift({ entryId: this.id('ke-'), accountId: khataAcc.accountId, vendorId: khataAcc.vendorId, phone: khataAcc.phone, kind: 'CREDIT_SALE', amount: c.amount, balanceAfter: c.balanceAfter, method: null, invoiceNo: plan.invoiceNo, note: null, byUid: actor.uid, atMs: nowMs });
+      this.audit(actor, 'khata.credit_sale', 'khata_accounts', khataAcc.accountId, null, { invoiceNo: plan.invoiceNo, amount: c.amount });
+    }
     this.save();
     return { orderId, invoiceId: rec.invoiceId, invoiceNo: plan.invoiceNo, kind: plan.computation.kind, grandTotal: plan.computation.totals.grandTotal, totalTax: plan.computation.totals.totalTax };
   }
@@ -1767,6 +1818,81 @@ export class DemoDataClient implements DataClient {
   }
 
   /* -------------------------------------------------- support */
+  /* -------------------------------------------------- khata (udhaar) */
+  private khataOperator() {
+    const u = this.me();
+    if (u.role !== 'seller' && u.role !== 'staff') throw new DataError('Only the shop owner and staff keep the khata', 'PERMISSION_DENIED');
+    return { u, vendorId: this.vendorOf(u) };
+  }
+  private khataRow(a: KhataAccount): KhataAccountRow {
+    return { accountId: a.accountId, vendorId: a.vendorId, name: a.name, phone: a.phone, creditLimit: a.creditLimit, balance: a.balance, note: a.note, lastEntryMs: a.lastEntryMs, createdMs: a.createdMs };
+  }
+  private khataEntryRow(e: KhataEntry): KhataEntryRow {
+    return { entryId: e.entryId, accountId: e.accountId, kind: e.kind, amount: e.amount, balanceAfter: e.balanceAfter, method: e.method, invoiceNo: e.invoiceNo, note: e.note, atMs: e.atMs };
+  }
+  async listKhata() {
+    const { vendorId } = this.khataOperator();
+    return this.st.khata.accounts.filter((a) => a.vendorId === vendorId).map((a) => this.khataRow(a));
+  }
+  async saveKhataAccount(input: KhataAccountInput) {
+    const { u, vendorId } = this.khataOperator();
+    let v;
+    try {
+      v = validateKhataAccount(input);
+    } catch (e) {
+      if (e instanceof KhataError) throw new DataError(e.message, e.code);
+      throw e;
+    }
+    const now = Date.now();
+    if (input.accountId) {
+      const a = this.st.khata.accounts.find((x) => x.accountId === input.accountId && x.vendorId === vendorId);
+      if (!a) throw new DataError('Khata not found', 'NOT_FOUND');
+      Object.assign(a, { name: v.name, creditLimit: v.creditLimit, note: v.note });
+      this.audit(u, 'khata.update', 'khata_accounts', a.accountId, null, { name: v.name, creditLimit: v.creditLimit });
+      this.save();
+      return this.khataRow(a);
+    }
+    const accountId = khataAccountId(vendorId, v.phone);
+    if (this.st.khata.accounts.some((x) => x.accountId === accountId)) throw new DataError('This number already has a khata', 'ALREADY_EXISTS');
+    const opening = Math.max(0, Math.round(Number(input.openingBalance ?? 0)));
+    if (!Number.isSafeInteger(opening) || opening > 50_000_000) throw new DataError('Opening balance is too large');
+    const a: KhataAccount = { accountId, vendorId, name: v.name, phone: v.phone, creditLimit: v.creditLimit, balance: opening, note: v.note, lastEntryMs: opening ? now : null, createdMs: now };
+    this.st.khata.accounts.push(a);
+    if (opening) this.st.khata.entries.unshift({ entryId: this.id('ke-'), accountId, vendorId, phone: v.phone, kind: 'OPENING', amount: opening, balanceAfter: opening, method: null, invoiceNo: null, note: 'Carried over from the paper khata', byUid: u.uid, atMs: now });
+    this.audit(u, 'khata.create', 'khata_accounts', accountId, null, { name: v.name, opening });
+    this.save();
+    return this.khataRow(a);
+  }
+  async recordKhataPayment(input: { accountId: string; amount: number; method: 'CASH' | 'UPI'; note?: string | null }) {
+    const { u, vendorId } = this.khataOperator();
+    const a = this.st.khata.accounts.find((x) => x.accountId === input.accountId && x.vendorId === vendorId);
+    if (!a) throw new DataError('Khata not found', 'NOT_FOUND');
+    let p;
+    try {
+      p = planKhataPayment(a, Math.round(input.amount), input.method);
+    } catch (e) {
+      if (e instanceof KhataError) throw new DataError(e.message, e.code);
+      throw e;
+    }
+    const now = Date.now();
+    a.balance = p.balanceAfter;
+    a.lastEntryMs = now;
+    this.st.khata.entries.unshift({ entryId: this.id('ke-'), accountId: a.accountId, vendorId, phone: a.phone, kind: 'PAYMENT', amount: p.amount, balanceAfter: p.balanceAfter, method: p.method, invoiceNo: null, note: input.note?.trim().slice(0, 120) || null, byUid: u.uid, atMs: now });
+    this.audit(u, 'khata.payment', 'khata_accounts', a.accountId, null, { amount: -p.amount, method: p.method });
+    this.save();
+    return { balance: a.balance };
+  }
+  async listKhataEntries(accountId: string) {
+    const { vendorId } = this.khataOperator();
+    return this.st.khata.entries.filter((e) => e.accountId === accountId && e.vendorId === vendorId).sort((a, b) => b.atMs - a.atMs).map((e) => this.khataEntryRow(e));
+  }
+  async myKhata() {
+    const u = this.me();
+    const accounts = this.st.khata.accounts.filter((a) => a.phone === u.phone);
+    const ids = new Set(accounts.map((a) => a.accountId));
+    return { accounts: accounts.map((a) => this.khataRow(a)), entries: this.st.khata.entries.filter((e) => ids.has(e.accountId)).sort((a, b) => b.atMs - a.atMs).slice(0, 30).map((e) => this.khataEntryRow(e)) };
+  }
+
   async createSupportTicket(i: TicketInput) {
     const u = this.staff ?? this.activeGuest();
     if (!u) throw new DataError('Sign in so the shop can reach you', 'UNAUTHENTICATED');
@@ -1824,7 +1950,7 @@ export class DemoDataClient implements DataClient {
         buyer: { name: rec.buyer.name, gstin: rec.buyer.gstin, address: rec.buyer.address },
         computation: rec.computation,
         orderRef: rec.orderId,
-        paymentMode: { CASH: 'Cash', UPI_QR: 'UPI', UPI_INTENT: 'UPI', CARD: 'Card', COD: 'Cash on delivery', WALLET: 'Pansari wallet' }[rec.paymentMethod],
+        paymentMode: { CASH: 'Cash', UPI_QR: 'UPI', UPI_INTENT: 'UPI', CARD: 'Card', COD: 'Cash on delivery', WALLET: 'Pansari wallet', KHATA: 'Khata (credit)' }[rec.paymentMethod],
         irn: rec.irn,
         ackNo: rec.ackNo,
         qrPayload: rec.signedQr ?? rec.upiQr,

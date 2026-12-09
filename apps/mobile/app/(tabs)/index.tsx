@@ -3,12 +3,13 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-na
 import { Link, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bike, ChevronDown, MapPin, MessageCircleQuestion, Search } from 'lucide-react-native';
-import { CATEGORY_LABELS } from '@pansari/shared';
+import { buyAgainList, CATEGORY_LABELS } from '@pansari/shared';
 import { productArt, type InventoryRow } from '@pansari/client';
 import { SvgXml } from 'react-native-svg';
 import { QtyButton } from '@/components/QtyButton';
 import { rs } from '@/components/ui';
 import { useShop } from '@/lib/shop';
+import { useData, useResource } from '@/lib/data';
 
 const TILE: Record<string, string> = { preg: 'bg-[#fde7ea]', pooja: 'bg-[#fff1cc]', shaadi: 'bg-[#fbe3d3]', dry: 'bg-[#efe3d3]', home: 'bg-[#e3f1df]' };
 
@@ -39,6 +40,34 @@ function Product({ r }: { r: InventoryRow }) {
         </View>
         <QtyButton row={r} />
       </View>
+    </View>
+  );
+}
+
+function BuyAgain() {
+  const shop = useShop();
+  const { client } = useData();
+  const orders = useResource(() => (shop.isCustomer ? client.myOrders() : Promise.resolve([])), [client, shop.isCustomer]);
+  const byId = new Map(shop.catalog.map((r) => [r.productId, r]));
+  const rows = buyAgainList((orders.data ?? []).map((o) => ({ status: o.status, createdMs: o.placedMs, lines: o.lines })), 12)
+    .map((b) => byId.get(b.productId))
+    .filter((r): r is InventoryRow => !!r && r.onHand > 0)
+    .slice(0, 8);
+  if (!rows.length) return null;
+  return (
+    <View className="gap-2">
+      <Text className="text-[15px] font-extrabold text-ink">Buy again</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {rows.map((r) => (
+          <View key={r.productId} className="w-36 rounded-2xl border border-line bg-surface p-2">
+            <Text numberOfLines={2} className="min-h-[34px] text-[13px] font-bold text-ink">{r.product.name}</Text>
+            <View className="mt-1 flex-row items-center justify-between">
+              <Text className="text-[14px] font-extrabold text-ink">{rs(r.sellingPrice)}</Text>
+              <QtyButton row={r} />
+            </View>
+          </View>
+        ))}
+      </ScrollView>
     </View>
   );
 }
@@ -102,6 +131,7 @@ export default function Shop() {
                 </Pressable>
               ))}
             </ScrollView>
+            {!q && !cat ? <BuyAgain /> : null}
           </View>
         }
         renderItem={({ item }) => <Product r={item} />}

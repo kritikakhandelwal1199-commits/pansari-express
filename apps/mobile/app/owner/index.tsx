@@ -1,7 +1,7 @@
 import * as React from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { nextForwardStatus, operatorCanCancel, riderHasPicked, type OrderStatus } from '@pansari/shared';
+import { nextForwardStatus, operatorCanCancel, orderUpdateText, riderHasPicked, whatsappLink, type OrderStatus } from '@pansari/shared';
 import type { OrderRow } from '@pansari/client';
 import { PodPhoto, RiderPicker, RiderTracker } from '@/components/ops';
 import { Empty, fmtTime, Seg, Sheet, StoreSwitch, useStore, Who } from '@/components/role';
@@ -73,6 +73,11 @@ export default function OwnerOrders() {
                 <Badge label={st.label} tone={st.tone} />
                 <Text className="text-xs text-muted">#{o.orderId} · {fmtTime(o.placedMs)}</Text>
                 {o.customerName ? <Text className="text-sm text-ink">{o.customerName}{o.deliveryAddress ? ` · ${o.deliveryAddress.line1}` : ''}</Text> : null}
+                {o.customerPhone ? (
+                  <Text className="text-sm font-semibold text-leaf" onPress={() => void Linking.openURL(whatsappLink(o.customerPhone!, orderUpdateText(o.status, { storeName: o.storeName, orderId: o.orderId, grandTotal: o.grandTotal, codDue: o.payment.method === 'COD' && o.payment.status !== 'PAID' })))}>
+                    WhatsApp update to customer ›
+                  </Text>
+                ) : null}
               </View>
               <View className="items-end">
                 <Text className="font-extrabold text-ink">{rs(o.grandTotal)}</Text>

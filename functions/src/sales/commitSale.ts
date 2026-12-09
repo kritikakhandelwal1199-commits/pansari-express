@@ -19,6 +19,7 @@ import * as logger from 'firebase-functions/logger';
 import { COL, financialYear, paiseToRupees, planSale, randomId, type InvoiceComputation, type PaymentMethod, type SaleSnapshot } from '@pansari/shared';
 import { MockGstProvider } from '@pansari/adapters';
 import { db, writeAudit } from '../lib/admin.js';
+import { readKhataForSale, writeKhataCharge } from '../ops/khata.js';
 import { caller, id, inventoryFromDoc, invRef, isGuestOf, msToTs, operatesStore, productTaxFromDoc, readBatches, str, toHttps } from '../lib/model.js';
 
 /** "mock" while payments are on API hold. */
@@ -34,6 +35,8 @@ interface CommitInput {
   buyer?: { name?: string | null; gstin?: string | null; address?: string | null };
   /** Guest in-app payment while on API hold: the simulated outcome. */
   simulateOutcome?: 'success' | 'fail';
+  /** Payment method KHATA: the customer's credit account (counter only). */
+  khataAccountId?: string;
 }
 
 export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
@@ -43,7 +46,8 @@ export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
   const channel = d.channel;
   if (channel !== 'POS_WALKIN' && channel !== 'OFFLINE_QR') throw new HttpsError('invalid-argument', 'Unsupported channel');
   const method = d.payment?.method;
-  if (!['CASH', 'UPI_QR', 'UPI_INTENT', 'CARD'].includes(method)) throw new HttpsError('invalid-argument', 'Payment method must be CASH, UPI or CARD');
+  if (!['CASH', 'UPI_QR', 'UPI_INTENT', 'CARD', 'KHATA'].includes(method)) throw new HttpsError('invalid-argument', 'Payment method must be cash, UPI, card or khata');
+  if (method === 'KHATA' && !d.khataAccountId) throw new HttpsError('invalid-argument', 'Choose the customer’s khata');
 
   const storeSnap = await db.collection(COL.stores).doc(storeId).get();
   if (!storeSnap.exists) throw new HttpsError('not-found', 'Store not found');
@@ -60,6 +64,7 @@ export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
   // is simulated until a live gateway is connected (verified by webhook then).
   let providerRef: string | null = d.payment.providerRef ? str(d.payment.providerRef, 64, 'payment reference') : null;
   if (isGuest) {
+    if (method === 'KHATA') throw new HttpsError('permission-denied', 'Khata bills are made at the counter');
     if (method === 'CASH') throw new HttpsError('invalid-argument', 'Pay cash at the counter instead');
     if (PAYMENTS_MODE.value() !== 'mock') throw new HttpsError('failed-precondition', 'In-app payment needs the live gateway webhook flow');
     if (d.simulateOutcome === 'fail') throw new HttpsError('aborted', 'Payment declined (simulated)', { code: 'PAYMENT_DECLINED' });
@@ -105,6 +110,8 @@ export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
       const fy = financialYear(new Date(nowMs));
       const counterRef = db.collection(COL.counters).doc(`${vendorId}_${fy}`);
       const counter = await tx.get(counterRef);
+      // Khata account is read with the other reads (Firestore transactions: all reads before writes).
+      const khataSnap = method === 'KHATA' ? await readKhataForSale(tx, d.khataAccountId!) : null;
 
       const snapshot: SaleSnapshot = {
         nowMs,
@@ -149,7 +156,8 @@ export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
         snapshot,
       );
 
-      // ---- writes
+      // ---- writes (khata first: an over-limit bill stops here before anything is written)
+      if (khataSnap) writeKhataCharge(tx, khataSnap, { amount: plan.computation.totals.grandTotal, vendorId, invoiceNo: plan.invoiceNo, orderId: orderRef.id, byUid: c.uid });
       for (const b of plan.batchWrites) tx.update(invRef(storeId, b.productId).collection(COL.batches).doc(b.batchId), { qty: b.qty });
       for (const w of plan.inventoryWrites) {
         tx.update(invRef(storeId, w.productId), { onHand: w.onHand, lowStock: w.lowStock, nearestExpiry: msToTs(w.nearestExpiryMs), nextBatchNumber: w.nextBatchNumber, updatedAt: FieldValue.serverTimestamp() });
@@ -167,7 +175,7 @@ export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
         guestUid,
         lines: plan.lines,
         totals: { taxable: t.taxable, cgst: t.cgst, sgst: t.sgst, igst: t.igst, cess: t.cess, roundOff: t.roundOff, grandTotal: t.grandTotal },
-        payment: { method, status: 'PAID', providerRef },
+        payment: { method, status: method === 'KHATA' ? 'PENDING' : 'PAID', providerRef, khataAccountId: khataSnap?.id ?? null },
         status: 'COMPLETED',
         deliveryAddress: null,
         riderUid: null,
@@ -282,7 +290,7 @@ export async function finaliseInvoice(
     buyer: { name: buyer.name, gstin: buyer.gstin, address: buyer.address },
     computation: comp,
     orderRef: orderId,
-    paymentMode: { CASH: 'Cash', UPI_QR: 'UPI', UPI_INTENT: 'UPI', CARD: 'Card', COD: 'Cash on delivery', WALLET: 'Pansari wallet' }[method],
+    paymentMode: { CASH: 'Cash', UPI_QR: 'UPI', UPI_INTENT: 'UPI', CARD: 'Card', COD: 'Cash on delivery', WALLET: 'Pansari wallet', KHATA: 'Khata (credit)' }[method],
     irn,
     ackNo,
     ackDate,

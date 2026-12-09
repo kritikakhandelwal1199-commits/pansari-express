@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import Link from 'next/link';
-import { Loader2, LogOut, MapPin, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
+import { BookOpen, Loader2, LogOut, MapPin, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
 import { ErrorNote, useToast } from '@/components/common';
 import { AddressForm, useShop } from '@/components/shop';
 import { Button, Card, CardTitle, Dialog, DialogContent, EmptyState, Field, Input } from '@/components/ui';
@@ -15,6 +15,7 @@ export default function AccountPage() {
   const shop = useShop();
   const data = useData();
   const toast = useToast();
+  const khata = useResource(() => (shop.isCustomer ? data.myKhata() : Promise.resolve({ accounts: [], entries: [] })), [data, shop.user?.uid, shop.isCustomer]);
   const txns = useResource(() => (shop.isCustomer ? data.walletTxns() : Promise.resolve([])), [data, shop.user?.uid, shop.isCustomer, shop.profile?.walletBalance]);
   const [name, setName] = React.useState('');
   const [edit, setEdit] = React.useState<Address | 'new' | null>(null);
@@ -111,6 +112,32 @@ export default function AccountPage() {
           ))}
         </ul>
       </Card>
+
+      {khata.data?.accounts.length ? (
+        <Card className="grid gap-3">
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="size-5 text-kum" /> My khata (udhaar)
+          </CardTitle>
+          {khata.data.accounts.map((a) => (
+            <div key={a.accountId} className="flex items-center justify-between rounded-2xl bg-surface-2 px-3 py-2">
+              <span className="text-sm">{a.balance > 0 ? 'Due to the shop' : 'All settled'}{a.creditLimit ? <span className="num block text-[12px] text-muted">Limit {rs(a.creditLimit)}</span> : null}</span>
+              <span className={cn('num text-2xl font-extrabold', a.balance > 0 ? 'text-kum' : 'text-leaf')}>{rs(a.balance)}</span>
+            </div>
+          ))}
+          <ul className="divide-y divide-line text-sm">
+            {khata.data.entries.slice(0, 8).map((e) => (
+              <li key={e.entryId} className="flex items-center justify-between gap-3 py-2">
+                <span>
+                  <span className="block font-semibold">{e.kind === 'PAYMENT' ? 'You paid' : e.kind === 'OPENING' ? 'Earlier dues' : 'Bought on khata'}</span>
+                  <span className="num text-[12px] text-muted">{fmtTime(e.atMs)}{e.invoiceNo ? ` · ${e.invoiceNo}` : ''}</span>
+                </span>
+                <span className={cn('num font-bold', e.amount < 0 ? 'text-leaf' : '')}>{e.amount < 0 ? '−' : '+'}{rs(Math.abs(e.amount))}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[12px] text-muted">Pay at the counter by cash or UPI. The shop records it and your balance updates here.</p>
+        </Card>
+      ) : null}
 
       <Card className="grid gap-3">
         <div className="flex items-center justify-between">

@@ -9,6 +9,7 @@ import { landing, ROLE_LABEL } from '@/lib/roles';
 export default function Account() {
   const { client, user } = useData();
   const shop = useShop();
+  const khata = useResource(() => (shop.isCustomer ? client.myKhata() : Promise.resolve({ accounts: [], entries: [] })), [client, shop.isCustomer]);
   const txns = useResource(() => (shop.isCustomer ? client.walletTxns() : Promise.resolve([])), [client, shop.isCustomer, shop.profile?.walletBalance]);
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
@@ -66,6 +67,24 @@ export default function Account() {
           </View>
         ))}
       </Card>
+      {khata.data?.accounts.length ? (
+        <Card className="gap-2">
+          <Text className="text-[16px] font-bold text-ink">My khata (udhaar)</Text>
+          {khata.data.accounts.map((a) => (
+            <View key={a.accountId} className="flex-row items-center justify-between rounded-xl bg-surface-2 p-3">
+              <Text className="text-sm text-ink">{a.balance > 0 ? 'Due to the shop' : 'All settled'}</Text>
+              <Text className={`text-2xl font-extrabold ${a.balance > 0 ? 'text-kum' : 'text-leaf'}`}>{rs(a.balance)}</Text>
+            </View>
+          ))}
+          {khata.data.entries.slice(0, 6).map((e) => (
+            <View key={e.entryId} className="flex-row justify-between border-t border-line pt-2">
+              <Text className="flex-1 text-sm text-ink">{e.kind === 'PAYMENT' ? 'You paid' : e.kind === 'OPENING' ? 'Earlier dues' : `Bought on khata${e.invoiceNo ? ` · ${e.invoiceNo}` : ''}`}</Text>
+              <Text className={`text-sm font-bold ${e.amount < 0 ? 'text-leaf' : 'text-ink'}`}>{`${e.amount < 0 ? '−' : '+'}${rs(Math.abs(e.amount))}`}</Text>
+            </View>
+          ))}
+          <Text className="text-xs text-muted">Pay at the counter by cash or UPI; the shop records it here.</Text>
+        </Card>
+      ) : null}
       <Card className="gap-2">
         <Text className="text-[16px] font-bold text-ink">Addresses</Text>
         {shop.profile?.addresses.map((a) => (

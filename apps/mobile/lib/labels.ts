@@ -12,4 +12,4 @@ export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: Tone }> = 
   CANCELLED: { label: 'Cancelled', tone: 'bad' },
   REJECTED: { label: 'Rejected by store', tone: 'bad' },
 };
-export const PAYMENT_LABEL: Record<PaymentMethod, string> = { CASH: 'Cash', UPI_QR: 'UPI', UPI_INTENT: 'UPI', CARD: 'Card', COD: 'Cash on delivery', WALLET: 'Wallet' };
+export const PAYMENT_LABEL: Record<PaymentMethod, string> = { CASH: 'Cash', UPI_QR: 'UPI', UPI_INTENT: 'UPI', CARD: 'Card', COD: 'Cash on delivery', WALLET: 'Wallet', KHATA: 'Khata' };

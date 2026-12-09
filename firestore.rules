@@ -386,6 +386,20 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ---------------------------------------------------------------
+    // Khata (udhaar) — customer credit. Server-written (functions); the shop's owner/staff read
+    // their own business's accounts, and a customer reads the accounts kept on their own mobile number.
+    // ---------------------------------------------------------------
+    function ownsPhone(phone) { return signedIn() && !isAnon() && tok().get('phone_number', '') != '' && tok().phone_number == phone; }
+    match /khata_accounts/{accountId} {
+      allow read: if sellerOfVendor(resource.data.vendorId) || staffOfVendor(resource.data.vendorId) || isSuper() || ownsPhone(resource.data.phone);
+      allow write: if false;
+    }
+    match /khata_entries/{entryId} {
+      allow read: if sellerOfVendor(resource.data.vendorId) || staffOfVendor(resource.data.vendorId) || isSuper() || ownsPhone(resource.data.phone);
+      allow write: if false;
+    }
+
     match /audit_logs/{logId} {
       allow read: if isSuper() || isCompliance();
       allow write: if false;

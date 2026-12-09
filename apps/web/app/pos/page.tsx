@@ -2,7 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Banknote, CreditCard, FileText, LayoutGrid, Minus, Plus, Printer, QrCode, ScanLine, Search, Smartphone, Trash2, X } from 'lucide-react';
+import { Banknote, BookOpen, CreditCard, FileText, LayoutGrid, Minus, Plus, Printer, QrCode, ScanLine, Search, Smartphone, Trash2, X } from 'lucide-react';
 import { CATEGORY_LABELS, computeInvoice, LOOSE_UNITS, validateGstin, type InvoiceComputation } from '@pansari/shared';
 import { buildUpiUri } from '@pansari/adapters';
 import { CameraScanner } from '@/components/CameraScanner';
@@ -13,7 +13,7 @@ import type { AppUser, InventoryRow, SaleResult } from '@/lib/data/types';
 import { cn, errMsg, openPdf, rs } from '@/lib/utils';
 
 type Line = { productId: string; qty: number };
-type PayMethod = 'CASH' | 'UPI_QR' | 'CARD';
+type PayMethod = 'CASH' | 'UPI_QR' | 'CARD' | 'KHATA';
 
 export default function PosPage() {
   return <RequireStaff roles={['seller', 'staff']}>{(u) => <Counter user={u} />}</RequireStaff>;
@@ -118,7 +118,7 @@ function Counter({ user }: { user: AppUser }) {
     search.current?.focus();
   }
 
-  async function commit(method: PayMethod) {
+  async function commit(method: PayMethod, khataAccountId?: string) {
     if (!store || !lines.length) return;
     if (buyer.gstin.trim() && !gstinCheck?.valid) return toast({ tone: 'bad', text: `GSTIN: ${gstinCheck?.reason}` });
     setBusy(true);
@@ -128,6 +128,7 @@ function Counter({ user }: { user: AppUser }) {
         channel: cart ? 'OFFLINE_QR' : 'POS_WALKIN',
         ...(cart ? { tempCartId: cart.cartId } : { items: lines }),
         payment: { method },
+        khataAccountId,
         buyer: buyer.name.trim() || buyer.gstin.trim() ? { name: buyer.name.trim() || null, gstin: buyer.gstin.trim() || null } : undefined,
       });
       setPay(null);
@@ -321,7 +322,7 @@ function Counter({ user }: { user: AppUser }) {
               <span className="font-semibold text-muted">Total</span>
               <span className="num text-[34px] font-extrabold leading-none">{rs(total)}</span>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Button size="lg" variant="leaf" disabled={!lines.length || busy} onClick={() => setPay('CASH')}>
                 <Banknote className="size-5" /> Cash
               </Button>
@@ -330,6 +331,9 @@ function Counter({ user }: { user: AppUser }) {
               </Button>
               <Button size="lg" variant="outline" disabled={!lines.length || busy} onClick={() => setPay('CARD')}>
                 <CreditCard className="size-5" /> Card
+              </Button>
+              <Button size="lg" variant="outline" disabled={!lines.length || busy} onClick={() => setPay('KHATA')}>
+                <BookOpen className="size-5" /> Khata
               </Button>
             </div>
           </div>
@@ -349,7 +353,7 @@ function Counter({ user }: { user: AppUser }) {
       ) : null}
 
       <Dialog open={!!pay} onOpenChange={(o) => !o && setPay(null)}>
-        {pay ? <PayDialog method={pay} amount={total} vpa={store?.upiVpa ?? null} payee={store?.name ?? 'Pansari Express'} busy={busy} onConfirm={() => commit(pay)} /> : null}
+        {pay ? <PayDialog method={pay} amount={total} vpa={store?.upiVpa ?? null} payee={store?.name ?? 'Pansari Express'} busy={busy} onConfirm={(k) => commit(pay, k)} /> : null}
       </Dialog>
       <Dialog open={scan} onOpenChange={setScan}>
         {scan ? <ScanDialog onToken={redeem} /> : null}
@@ -361,7 +365,8 @@ function Counter({ user }: { user: AppUser }) {
   );
 }
 
-function PayDialog({ method, amount, vpa, payee, busy, onConfirm }: { method: PayMethod; amount: number; vpa: string | null; payee: string; busy: boolean; onConfirm: () => void }) {
+function PayDialog({ method, amount, vpa, payee, busy, onConfirm }: { method: PayMethod; amount: number; vpa: string | null; payee: string; busy: boolean; onConfirm: (khataAccountId?: string) => void }) {
+  if (method === 'KHATA') return <KhataPay amount={amount} busy={busy} onConfirm={onConfirm} />;
   const [tendered, setTendered] = React.useState('');
   const change = Math.round(Number(tendered || 0) * 100) - amount;
   const upi = method === 'UPI_QR' && vpa ? buildUpiUri({ vpa, name: payee, amount, txnRef: `POS${Date.now().toString().slice(-8)}`, note: 'Counter bill' }) : null;
@@ -389,8 +394,42 @@ function PayDialog({ method, amount, vpa, payee, busy, onConfirm }: { method: Pa
       ) : (
         <p className="text-sm text-muted">Take the card payment on your card machine, then confirm here.</p>
       )}
-      <Button size="lg" disabled={busy || (method === 'CASH' && tendered !== '' && change < 0)} onClick={onConfirm}>
+      <Button size="lg" disabled={busy || (method === 'CASH' && tendered !== '' && change < 0)} onClick={() => onConfirm()}>
         {busy ? 'Saving bill…' : method === 'CASH' ? 'Cash received — print bill' : 'Payment received — print bill'}
+      </Button>
+    </DialogContent>
+  );
+}
+
+function KhataPay({ amount, busy, onConfirm }: { amount: number; busy: boolean; onConfirm: (khataAccountId: string) => void }) {
+  const data = useData();
+  const list = useResource(() => data.listKhata(), [data]);
+  const [q, setQ] = React.useState('');
+  const [pick, setPick] = React.useState<string | null>(null);
+  const needle = q.trim().toLowerCase();
+  const digits = needle.replace(/\D/g, '');
+  const rows = (list.data ?? []).filter((a) => !needle || a.name.toLowerCase().includes(needle) || (digits.length >= 3 && a.phone.includes(digits))).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8);
+  const chosen = (list.data ?? []).find((a) => a.accountId === pick) ?? null;
+  const left = chosen && chosen.creditLimit ? chosen.creditLimit - chosen.balance : null;
+  return (
+    <DialogContent title="Put this bill on khata" description={`Amount ${rs(amount)} is added to the customer’s udhaar. Stock and GST invoice are made as usual.`}>
+      <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer name or mobile" aria-label="Find khata" />
+      <div className="grid max-h-60 gap-1 overflow-auto">
+        {list.loading ? <Skeleton /> : null}
+        {rows.map((a) => (
+          <button key={a.accountId} onClick={() => setPick(a.accountId)} className={cn('flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left', pick === a.accountId ? 'border-kum bg-kum/5' : 'border-line hover:border-haldi')}>
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{a.name}</span>
+              <span className="num text-[12px] text-muted">{a.phone}</span>
+            </span>
+            <span className="num text-right text-sm font-bold">{rs(a.balance)}<span className="block text-[11px] font-normal text-muted">{a.creditLimit ? `of ${rs(a.creditLimit)}` : 'no limit'}</span></span>
+          </button>
+        ))}
+        {list.data && !rows.length ? <p className="text-sm text-muted">No khata found. Open one in Seller portal → Khata.</p> : null}
+      </div>
+      {left !== null && left < amount ? <ErrorNote>Only {rs(Math.max(0, left))} is left on this khata’s limit.</ErrorNote> : null}
+      <Button size="lg" disabled={busy || !chosen || (left !== null && left < amount)} onClick={() => chosen && onConfirm(chosen.accountId)}>
+        {busy ? 'Saving bill…' : chosen ? `Add ${rs(amount)} to ${chosen.name}’s khata — print bill` : 'Choose the customer'}
       </Button>
     </DialogContent>
   );

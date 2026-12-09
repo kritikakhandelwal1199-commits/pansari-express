@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { Download, FileText, Printer } from 'lucide-react';
-import { stateName, summarizeGstr1, type Gstr1Summary } from '@pansari/shared';
+import { buildGstr1Json, gstReturnPeriod, stateName, summarizeGstr1, type Gstr1Summary } from '@pansari/shared';
 import { ErrorNote, useToast } from '@/components/common';
 import { PageHead, useSeller } from '@/components/seller';
 import { Badge, Button, Card, CardTitle, EmptyState, Segmented, Skeleton, Stat, Table, Td, Th } from '@/components/ui';
@@ -80,9 +80,25 @@ export default function InvoicesPage() {
       <div className="mb-4 mt-6 flex flex-wrap items-center justify-between gap-2">
         <Segmented value={tab} onChange={setTab} options={[{ value: 'bills', label: 'Bills' }, { value: 'gstr1', label: 'GSTR-1 summary' }]} />
         {tab === 'gstr1' ? (
-          <Button variant="outline" onClick={() => downloadBlob(new Blob([hsnCsv(summary)], { type: 'text/csv' }), `HSN-summary-${r.label.replace(/\s/g, '-')}.csv`)}>
-            <Download className="size-4" /> HSN summary (CSV)
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => downloadBlob(new Blob([hsnCsv(summary)], { type: 'text/csv' }), `HSN-summary-${r.label.replace(/\s/g, '-')}.csv`)}>
+              <Download className="size-4" /> HSN summary (CSV)
+            </Button>
+            <Button
+              variant="outline"
+              disabled={!list.length || period === 'fy' || period === 'today'}
+              title={period === 'fy' || period === 'today' ? 'Choose a month: GSTR-1 is filed per month' : undefined}
+              onClick={() => {
+                const gstin = list.find((i) => i.sellerSnapshot.gstin)?.sellerSnapshot.gstin;
+                if (!gstin) return toast({ tone: 'bad', text: 'Add the business GSTIN first' });
+                const fp = gstReturnPeriod(r.from + 86_400_000);
+                downloadBlob(new Blob([JSON.stringify(buildGstr1Json(summary, { gstin, fp }), null, 1)], { type: 'application/json' }), `GSTR1_${gstin}_${fp}.json`);
+                toast({ tone: 'good', text: 'GSTR-1 JSON saved — open it in the GST offline tool and check before uploading' });
+              }}
+            >
+              <Download className="size-4" /> GSTR-1 JSON
+            </Button>
+          </div>
         ) : null}
       </div>
 

@@ -20,6 +20,7 @@ Expo + Firebase + Cloudflare; 6 roles; API-hold mode with mock adapters; 4 phase
 | 3 | Customer web `/shop` + Expo app `apps/mobile`: OTP login, addresses, zone check, delivery fee, UPI/card(mock)/wallet/COD, tracking + delivery OTP, invoice at dispatch, wallet refunds; seller `/seller/orders` + `/seller/support`; chatbot (shared/support/chatbot.ts) on all surfaces → tickets | DONE |
 | 4c | Rider payouts (owner records UPI/bank/cash payout → earnings down), proof-of-delivery photo (rider, viewable by customer + store), live rider tracking (rider app pings every 30 s while carrying; customer/store see distance + ETA + mini map; demo estimates position along the route), hygiene checklists (daily / cool storage °C / pest / expiry sweep; staff submit, compliance reviews, "no check today" list) — web + phone | DONE |
 | 4b | Native phone screens for every role (owner, staff picker with camera scan, rider, compliance, admin) | DONE (demo mode) |
+| 5 | Khata/udhaar (khata_accounts + khata_entries, POS "Khata" payment inside commitSale's transaction, limit check, payments, WhatsApp reminder via wa.me link, customer sees own khata by phone), owner dashboard (7-day sales, month vs last month, best sellers, khata due; phone "Today" tab), GSTR-1 JSON export (offline-tool shape), buy-again (web + phone), WhatsApp order-update links; security: PAYMENTS_MODE=off on live (COD only, no free top-ups; clients hide UPI/card via `onlinePayments`), owner phone out of repo, CodeQL + gitleaks + Dependabot | DONE (Dec 2026) |
 | 4 | `/admin` (people & roles by phone, zones editor + SVG map + address check, GST/HSN master that re-rates products, listing review, audit log), `/staff` picker app (bin-sorted pick list with FEFO batch numbers, barcode/camera tick, rider assign, receive stock, shelf count), `/rider` app (KYC upload, shift, collect → start → deliver with code, COD cash + earnings), `/compliance` (KYC review, listing review, batch/whole-product recalls, audit); seller `/seller/riders` (receive COD cash) + `/seller/kyc` | DONE (web, phone-first) |
 
 ## Layout
@@ -127,6 +128,15 @@ deploy.ps1/.cmd     Windows full deploy (Blaze): Firebase project, secrets, work
   signs them himself with Sideloadly + his Apple ID (free ID = 7-day re-sign). apps/mobile/scripts/patch-expo-jsi.py
   fixes the one expo-modules-jsi 58 line Xcode 26.3 rejects ("sending 'slot' risks causing data races"); drop it when
   runners get Xcode 26.4. Swift 5 mode is NOT a fix (other errors).
+- Phase 5 khata: shared/ops/khata.ts (normalisePhone, khataAccountId = vendorId_mobile10, planKhataCharge/Payment,
+  reminder text, whatsappLink); functions/src/ops/khata.ts (saveKhataAccount, recordKhataPayment, readKhataForSale/
+  writeKhataCharge used by commitSale — read before writes); order payment status PENDING for KHATA. Rules: shop
+  (seller/staff of vendor) + super + customer whose token phone_number == doc.phone read; nobody writes. Indexes:
+  khata_entries (vendorId, accountId, at desc) and (phone, at desc). Demo seeds 4 accounts in migrate() (Priya has one).
+- Payments: live functions run PAYMENTS_MODE=off (deploy-cloudshell default); FirebaseDataClient.onlinePayments is true
+  only with paymentsMode 'mock' (NEXT_PUBLIC_/EXPO_PUBLIC_PAYMENTS_MODE). Demo client is always true.
+- Owner phone is NOT in the repo: deploy-cloudshell.sh takes it once as arg 2 and keeps OWNER_PHONE in
+  ~/.pansari-<project>.env; seed-live-demo.mjs reads it from there (or OWNER_PHONE env).
 - HSN master edits re-rate products by most specific match (8→6→4 digits); frozen online orders keep
   their computation. Zones/HSN written by callables; the audit triggers skip service-account writes.
 
@@ -134,7 +144,7 @@ deploy.ps1/.cmd     Windows full deploy (Blaze): Firebase project, secrets, work
 ```bash
 npm ci
 npm run build -w @pansari/shared && npm run build -w @pansari/adapters
-npm test            # 102 tests (shared 56, adapters 9, worker 8, functions 7, web flows 22)
+npm test            # 114 tests (shared 66, adapters 9, worker 8, functions 7, web flows 24)
 npm run typecheck
 npm run dev -w @pansari/web     # NEXT_PUBLIC_DATA_MODE=demo by default; OTP 123456
 npm run test:rules              # needs Java; emulator download may be blocked in sandboxes

@@ -220,3 +220,32 @@ describe('phase 4 — riders, COD cash, KYC', () => {
     await assertFails(setDoc(doc(db, 'kyc_documents/k5'), base('DRIVING_LICENSE', { status: 'VERIFIED' })));
   });
 });
+
+describe('Phase 5 · khata (udhaar)', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'khata_accounts/V1_9999999999'), { vendorId: 'V1', name: 'Priya', phone: '+919999999999', balance: 32000, creditLimit: 300000 });
+      await setDoc(doc(db, 'khata_accounts/V2_9876543210'), { vendorId: 'V2', name: 'Other shop customer', phone: '+919876543210', balance: 100, creditLimit: 0 });
+      await setDoc(doc(db, 'khata_entries/e1'), { accountId: 'V1_9999999999', vendorId: 'V1', phone: '+919999999999', kind: 'OPENING', amount: 32000, balanceAfter: 32000, at: Timestamp.now() });
+    });
+  });
+  it('the shop reads its own khata, not another shop’s', async () => {
+    await assertSucceeds(getDocs(query(collection(ctx.seller(), 'khata_accounts'), where('vendorId', '==', 'V1'))));
+    await assertSucceeds(getDoc(doc(ctx.staff(['S1']), 'khata_accounts/V1_9999999999')));
+    await assertFails(getDoc(doc(ctx.seller(), 'khata_accounts/V2_9876543210')));
+    await assertSucceeds(getDocs(query(collection(ctx.staff(['S2']), 'khata_entries'), where('vendorId', '==', 'V1'), where('accountId', '==', 'V1_9999999999'))));
+  });
+  it('a customer sees only the khata on their own mobile number', async () => {
+    await assertSucceeds(getDocs(query(collection(ctx.customer(), 'khata_accounts'), where('phone', '==', '+919999999999'))));
+    await assertSucceeds(getDocs(query(collection(ctx.customer(), 'khata_entries'), where('phone', '==', '+919999999999'))));
+    await assertFails(getDoc(doc(ctx.customer(), 'khata_accounts/V2_9876543210')));
+    await assertFails(getDoc(doc(ctx.rider(), 'khata_accounts/V1_9999999999')));
+    await assertFails(getDoc(doc(ctx.anon(), 'khata_accounts/V1_9999999999')));
+  });
+  it('nobody writes balances from a client', async () => {
+    await assertFails(updateDoc(doc(ctx.seller(), 'khata_accounts/V1_9999999999'), { balance: 0 }));
+    await assertFails(setDoc(doc(ctx.customer(), 'khata_entries/e2'), { accountId: 'V1_9999999999', vendorId: 'V1', phone: '+919999999999', kind: 'PAYMENT', amount: -32000 }));
+    await assertFails(setDoc(doc(ctx.superAdmin(), 'khata_accounts/V1_1111111111'), { vendorId: 'V1', balance: 0 }));
+  });
+});
