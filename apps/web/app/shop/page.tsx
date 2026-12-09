@@ -2,8 +2,10 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bike, Flower2, History, Gem, Heart, Home as HomeIcon, Nut, Search, ShoppingBag, TriangleAlert } from 'lucide-react';
-import { buyAgainList, CATEGORY_LABELS } from '@pansari/shared';
+import { Bike, Clock, Flower2, History, Gem, Heart, Home as HomeIcon, Nut, Search, ShoppingBag, Sparkles, Ticket, TriangleAlert, X } from 'lucide-react';
+import { buyAgainList, CATEGORY_LABELS, couponTerms, hoursLabel, pushRecentSearch, searchItems, storeOpenAt } from '@pansari/shared';
+import { useSearchParams } from 'next/navigation';
+import { BannerCarousel, DailyPopup, PriceTag, unitPrice } from '@/components/engage';
 import { QtyButton, useShop } from '@/components/shop';
 import { Input, Skeleton } from '@/components/ui';
 import { useData, useResource } from '@/lib/data/provider';
@@ -20,7 +22,7 @@ const CAT_STYLE: Record<string, { icon: React.ComponentType<{ className?: string
 
 function ProductCard({ r }: { r: InventoryRow }) {
   const s = CAT_STYLE[r.product.category] ?? CAT_STYLE.home!;
-  const off = r.mrp > r.shelfPrice ? Math.round(((r.mrp - r.shelfPrice) / r.mrp) * 100) : 0;
+  const off = r.salePercent ?? (r.mrp > r.shelfPrice ? Math.round(((r.mrp - r.shelfPrice) / r.mrp) * 100) : 0);
   const art = productArtUrl(r.productId);
   return (
     <li className="flex flex-col rounded-2xl border border-line bg-surface p-2.5">
@@ -32,7 +34,8 @@ function ProductCard({ r }: { r: InventoryRow }) {
           <s.icon className="size-9 opacity-80" />
         )}
         <span className="absolute bottom-1.5 left-1.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] font-bold text-[#23140b]">{r.product.netQuantity}</span>
-        {off >= 5 ? <span className="absolute left-1.5 top-1.5 rounded-md bg-[#2f6fd6] px-1.5 py-0.5 text-[11px] font-extrabold text-white">{off}% OFF</span> : null}
+        {off >= 5 ? <span className={cn('absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold text-white', r.salePercent ? 'bg-leaf' : 'bg-[#2f6fd6]')}>{off}% OFF</span> : null}
+        {r.saleName ? <span className="absolute right-1.5 top-1.5 max-w-[60%] truncate rounded-md bg-haldi px-1.5 py-0.5 text-[10px] font-bold text-[#3a1d05]">{r.saleName}</span> : null}
       </div>
       <div className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-muted">
         <Bike className="size-3" /> {r.onHand > 0 ? (r.onHand <= 5 ? `Only ${r.onHand} left` : 'In stock') : 'Out of stock'}
@@ -46,10 +49,7 @@ function ProductCard({ r }: { r: InventoryRow }) {
         <div className="h-[18px]" />
       )}
       <div className="mt-auto flex items-end justify-between gap-2 pt-2">
-        <div className="leading-tight">
-          <div className="num text-[15px] font-extrabold">{rs(r.shelfPrice)}</div>
-          {off ? <div className="num text-[12px] text-muted line-through">{rs(r.mrp)}</div> : null}
-        </div>
+        <PriceTag r={r} />
         <QtyButton row={r} compact />
       </div>
     </li>
@@ -83,7 +83,7 @@ function BuyAgain() {
               ) : null}
               <div className="mt-1.5 line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-snug">{r.product.name}</div>
               <div className="mt-auto flex items-center justify-between gap-1 pt-1">
-                <span className="num text-[14px] font-extrabold">{rs(r.shelfPrice)}</span>
+                <PriceTag r={r} size="sm" />
                 <QtyButton row={r} compact />
               </div>
             </li>
@@ -94,16 +94,48 @@ function BuyAgain() {
   );
 }
 
-export default function ShopPage() {
+const RECENT_KEY = 'px-recent-search';
+const POPULAR = ['kaju', 'kesar', 'kapur', 'dhoop', 'mehndi', 'gond', 'chai'];
+
+function ShopInner() {
   const shop = useShop();
+  const params = useSearchParams();
   const [q, setQ] = React.useState('');
   const [cat, setCat] = React.useState('');
-  const list = shop.catalog.filter((r) => (!cat || r.product.category === cat) && (!q || `${r.product.name} ${r.product.nameHi ?? ''} ${r.product.brand ?? ''}`.toLowerCase().includes(q.toLowerCase())));
+  const [focus, setFocus] = React.useState(false);
+  const [recent, setRecent] = React.useState<string[]>([]);
+  React.useEffect(() => {
+    const c = params.get('cat');
+    if (c !== null) setCat(c);
+    try {
+      setRecent(JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as string[]);
+    } catch {}
+  }, [params]);
+  React.useEffect(() => {
+    const pid = params.get('p');
+    const row = pid ? shop.catalog.find((r) => r.productId === pid) : null;
+    if (row) setQ(row.product.name);
+  }, [params, shop.catalog]);
+  const remember = (t: string) => {
+    const next = pushRecentSearch(recent, t);
+    setRecent(next);
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    } catch {}
+  };
+  const inCat = shop.catalog.filter((r) => !cat || r.product.category === cat);
+  const list = searchItems(inCat, q, (r) => ({ name: r.product.name, nameHi: r.product.nameHi, brand: r.product.brand, categoryLabel: CATEGORY_LABELS[r.product.category as keyof typeof CATEGORY_LABELS] ?? null }));
+  const suggestions = q.trim() ? searchItems(shop.catalog, q, (r) => ({ name: r.product.name, nameHi: r.product.nameHi, brand: r.product.brand })).slice(0, 5) : [];
   const cats = Object.entries(CATEGORY_LABELS).filter(([k]) => shop.catalog.some((r) => r.product.category === k));
   const notServed = shop.check && !shop.check.serviceable;
+  const deals = shop.catalog.filter((r) => r.salePrice && r.onHand > 0).slice(0, 10);
+  const promos = shop.promos;
+  const hours = promos?.hours ?? null;
+  const closed = hours && !storeOpenAt(hours, Date.now());
 
   return (
     <main className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+      {promos ? <DailyPopup popups={promos.popups} storeId={shop.storeId} /> : null}
       {notServed ? (
         <div className="mb-4 flex items-start gap-3 rounded-2xl border border-danger/30 bg-danger/5 p-4">
           <TriangleAlert className="mt-0.5 size-5 shrink-0 text-danger" />
@@ -115,6 +147,8 @@ export default function ShopPage() {
             </button>
           </div>
         </div>
+      ) : promos?.banners.length ? (
+        <BannerCarousel banners={promos.banners} />
       ) : (
         <div className="mb-4 grid gap-3 rounded-3xl bg-kum p-4 text-kum-ink sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
           <div>
@@ -134,10 +168,74 @@ export default function ShopPage() {
         </div>
       )}
 
+      {closed ? (
+        <div className="mb-3 flex items-center gap-2 rounded-2xl bg-haldi/20 px-3 py-2 text-[13px] font-semibold">
+          <Clock className="size-4 shrink-0" /> {hoursLabel(hours, Date.now())}. You can still order now for a delivery slot.
+        </div>
+      ) : null}
+
+      {promos?.coupons.length ? (
+        <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" aria-label="Offer codes">
+          {promos.coupons.map((c) => (
+            <Link key={c.code} href={`/shop/cart?code=${c.code}`} className="flex shrink-0 items-center gap-2 rounded-2xl border border-dashed border-kum/50 bg-kum/5 px-3 py-2">
+              <Ticket className="size-4 text-kum" />
+              <span>
+                <span className="block text-[13px] font-extrabold">{c.title}</span>
+                <span className="block text-[11px] text-muted">
+                  Code <b className="text-ink">{c.code}</b> · {couponTerms(c)}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
+
       <div className="sticky top-[61px] z-20 -mx-4 bg-bg/95 px-4 pb-2 pt-1 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted" />
-          <Input className="pl-9" placeholder="Search kesar, kaju, kapur, mehndi…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search products" />
+          <Input
+            className="pl-9 pr-9"
+            placeholder="Search kesar, kaju, almond, kapur, mehndi…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onFocus={() => setFocus(true)}
+            onBlur={() => setTimeout(() => setFocus(false), 150)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                remember(q);
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+            aria-label="Search products"
+          />
+          {q ? (
+            <button className="absolute right-2 top-2.5 grid size-6 place-items-center rounded-full bg-surface-2" aria-label="Clear search" onClick={() => setQ('')}>
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+          {focus ? (
+            <div className="absolute inset-x-0 top-12 z-30 grid gap-1 rounded-2xl border border-line bg-surface p-2 shadow-xl">
+              {suggestions.length ? (
+                suggestions.map((r) => (
+                  <button key={r.productId} onMouseDown={() => (setQ(r.product.name), remember(r.product.name))} className="flex items-center justify-between rounded-xl px-2 py-1.5 text-left text-sm hover:bg-surface-2">
+                    <span className="truncate font-semibold">{r.product.name}</span>
+                    <span className="num text-muted">{rs(unitPrice(r))}</span>
+                  </button>
+                ))
+              ) : (
+                <>
+                  <div className="px-2 pt-1 text-[11px] font-bold uppercase text-muted">{recent.length ? 'Recent' : 'Popular'}</div>
+                  <div className="flex flex-wrap gap-1.5 px-1 pb-1">
+                    {(recent.length ? recent : POPULAR).map((t) => (
+                      <button key={t} onMouseDown={() => setQ(t)} className="h-8 rounded-full border border-line px-3 text-[13px] font-semibold hover:border-haldi">
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
         </div>
         <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           {[['', 'All'], ...cats].map(([k, v]) => (
@@ -149,6 +247,35 @@ export default function ShopPage() {
       </div>
 
       {!q && !cat ? <BuyAgain /> : null}
+
+      {!q && !cat && deals.length ? (
+        <section className="mt-3" aria-label="Festival deals">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold">
+            <Sparkles className="size-4 text-haldi" /> Festival deals
+          </h2>
+          <ul className="-mx-4 mt-2 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+            {deals.map((r) => {
+              const art = productArtUrl(r.productId);
+              return (
+                <li key={r.productId} className="flex w-[150px] shrink-0 flex-col rounded-2xl border border-leaf/40 bg-surface p-2">
+                  <div className="relative">
+                    {art ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={art} alt="" className="aspect-[4/3] w-full rounded-xl object-cover" loading="lazy" />
+                    ) : null}
+                    <span className="absolute left-1 top-1 rounded-md bg-leaf px-1.5 py-0.5 text-[10px] font-extrabold text-white">{r.salePercent}% OFF</span>
+                  </div>
+                  <div className="mt-1.5 line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-snug">{r.product.name}</div>
+                  <div className="mt-auto flex items-center justify-between gap-1 pt-1">
+                    <PriceTag r={r} size="sm" />
+                    <QtyButton row={r} compact />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       {cat === 'preg' ? <p className="mt-2 rounded-xl bg-haldi/20 px-3 py-2 text-[13px]">Pregnancy and post-delivery herbs — use as advised by your doctor or vaidya.</p> : null}
 
@@ -177,5 +304,13 @@ export default function ShopPage() {
         ) : null}
       </AnimatePresence>
     </main>
+  );
+}
+
+export default function ShopPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <ShopInner />
+    </React.Suspense>
   );
 }

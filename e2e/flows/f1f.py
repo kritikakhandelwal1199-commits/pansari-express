@@ -7,5 +7,5 @@ with browser(390, 844) as pg:
     pg.get_by_role('button', name=re.compile('Chai patti')).click(); pg.wait_for_timeout(500)
     b=buttons(pg); print(b)
     check(any('Picked 2 of 2' in x or 'Packed' in x or 'Mark packed' in x for x in b+[text(pg,'main')]), 'both items ticked')
-    click(pg, re.compile('(Mark packed|Packed|Done)'), nth=0, wait=3000)
+    click(pg, re.compile('(mark packed|Packed|Done)', re.I), nth=0, wait=3000)
     print(pg.url); print(text(pg,'main')[:400])

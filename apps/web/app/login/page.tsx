@@ -6,6 +6,25 @@ import { Brand, ErrorNote } from '@/components/common';
 import { Button, Card, Field, Input } from '@/components/ui';
 import { useData, useStaff } from '@/lib/data/provider';
 import { errMsg } from '@/lib/utils';
+import { authErrorText, OTP_MAX_WRONG, otpSendBlocked, resendWaitSeconds } from '@pansari/shared';
+import { markJustLoggedIn } from '@/components/engage';
+
+const SENT_KEY = 'px-otp-sent';
+const sentLog = (phone: string): number[] => {
+  try {
+    return (JSON.parse(localStorage.getItem(SENT_KEY) ?? '{}') as Record<string, number[]>)[phone] ?? [];
+  } catch {
+    return [];
+  }
+};
+const logSend = (phone: string) => {
+  try {
+    const all = JSON.parse(localStorage.getItem(SENT_KEY) ?? '{}') as Record<string, number[]>;
+    all[phone] = [...(all[phone] ?? []).filter((t) => Date.now() - t < 3_600_000), Date.now()];
+    localStorage.setItem(SENT_KEY, JSON.stringify(all));
+  } catch {}
+};
+const authText = (e: unknown) => authErrorText((e as { code?: string })?.code, errMsg(e));
 
 function LoginInner() {
   const data = useData();
@@ -30,28 +49,54 @@ function LoginInner() {
     return d.length === 10 ? `+91${d}` : d.length === 12 && d.startsWith('91') ? `+${d}` : v.trim();
   };
 
+  const [wrong, setWrong] = React.useState(0);
+  const [lastSent, setLastSent] = React.useState<number | null>(null);
+  const [, tick] = React.useState(0);
+  React.useEffect(() => {
+    if (!lastSent) return;
+    const t = setInterval(() => tick((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, [lastSent]);
+  const wait = resendWaitSeconds(lastSent, Date.now());
+
   async function send(p = phone) {
+    const num = e164(p);
+    const blocked = otpSendBlocked(sentLog(num), Date.now());
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const r = await data.sendOtp(e164(p));
+      const r = await data.sendOtp(num);
+      logSend(num);
+      setLastSent(Date.now());
       setVid(r.verificationId);
       setPhone(p);
+      setCode('');
+      setWrong(0);
     } catch (e) {
-      setError(errMsg(e));
+      setError(authText(e));
     } finally {
       setBusy(false);
     }
   }
   async function verify(c = code) {
     if (!vid) return;
+    if (wrong >= OTP_MAX_WRONG) {
+      setError('Too many wrong codes. Tap "Resend code" to get a new one.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const u = await data.verifyOtp(vid, c);
+      markJustLoggedIn();
       router.replace(landing(u.role));
     } catch (e) {
-      setError(errMsg(e));
+      setWrong((w) => w + 1);
+      setError(authText(e));
     } finally {
       setBusy(false);
     }
@@ -62,6 +107,7 @@ function LoginInner() {
     try {
       const r = await data.sendOtp(p);
       const u = await data.verifyOtp(r.verificationId, '123456');
+      markJustLoggedIn();
       router.replace(landing(u.role));
     } catch (e) {
       setError(errMsg(e));
@@ -113,9 +159,14 @@ function LoginInner() {
             <Button type="submit" size="lg" disabled={busy || code.length !== 6}>
               {busy ? <Loader2 className="size-5 animate-spin" /> : null} Verify and continue
             </Button>
-            <button type="button" className="text-sm font-semibold text-muted underline" onClick={() => setVid(null)}>
-              Use a different number
-            </button>
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <button type="button" className="font-semibold text-muted underline" onClick={() => setVid(null)}>
+                Use a different number
+              </button>
+              <button type="button" className="font-semibold text-kum underline disabled:text-muted disabled:no-underline" disabled={busy || wait > 0} onClick={() => void send(phone)}>
+                {wait > 0 ? <span className="num">Resend code in {wait} s</span> : 'Resend code'}
+              </button>
+            </div>
           </form>
         )}
         {error ? <ErrorNote>{error}</ErrorNote> : null}

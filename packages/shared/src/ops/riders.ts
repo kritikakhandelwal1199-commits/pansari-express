@@ -110,13 +110,15 @@ export function checkRiderStep(riderUid: string, order: { riderUid: string | nul
 export const riderHasPicked = (s: OrderStatus) => s === 'HANDED_TO_RIDER' || s === 'OUT_FOR_DELIVERY' || s === 'DELIVERED';
 
 /** On delivery: what changes on the rider's books. */
-export function planRiderDelivered(rider: RiderState, order: { orderId: string; paymentMethod: string; paymentStatus: string; grandTotal: Paise }) {
-  const cashCollected = order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' ? order.grandTotal : 0;
+/** `tip` (paise) goes to the rider in full; on a cash order the rider collects it with the bill. */
+export function planRiderDelivered(rider: RiderState, order: { orderId: string; paymentMethod: string; paymentStatus: string; grandTotal: Paise; tip?: Paise }) {
+  const tip = Math.max(0, order.tip ?? 0);
+  const cashCollected = order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID' ? order.grandTotal + tip : 0;
   return {
     cashCollected,
     codCashInHand: rider.codCashInHand + cashCollected,
     activeOrderIds: rider.activeOrderIds.filter((x) => x !== order.orderId),
-    earning: RIDER_PAY_PER_DROP,
+    earning: RIDER_PAY_PER_DROP + tip,
   };
 }
 

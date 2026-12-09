@@ -189,7 +189,7 @@ export const assignRider = onCall(async (req) => {
         const user = await adminAuth.getUser(riderUid!).catch(() => null);
         if (user?.customClaims?.role !== 'rider') throw new HttpsError('failed-precondition', 'This person is no longer a rider');
         const pay = o.get('payment') as { method: string; status: string };
-        checkAssignRider(riderState(nextSnap), { orderId, storeId, status, paymentMethod: pay.method, paymentStatus: pay.status, grandTotal: Number((o.get('totals') as { grandTotal: number }).grandTotal), riderUid: prev });
+        checkAssignRider(riderState(nextSnap), { orderId, storeId, status, paymentMethod: pay.method, paymentStatus: pay.status, grandTotal: Number((o.get('totals') as { grandTotal: number }).grandTotal) + Number(o.get('tip') ?? 0), riderUid: prev });
       }
       if (prevRef && prev !== riderUid && prevSnap?.exists) tx.update(prevRef, { activeOrderIds: FieldValue.arrayRemove(orderId) });
       if (nextRef) tx.update(nextRef, { activeOrderIds: FieldValue.arrayUnion(orderId) });

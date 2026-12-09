@@ -7,7 +7,7 @@
  * Two independent sessions exist side by side: the staff session (seller portal + POS)
  * and the walk-in guest session (store QR storefront).
  */
-import type { BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
+import type { Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
 
 export interface AppUser {
   uid: string;
@@ -35,6 +35,8 @@ export interface StoreInfo {
   qrKeyVersion: number;
   /** Map pin (zones editor, rider directions). */
   location?: { lat: number; lng: number } | null;
+  /** Opening hours for delivery (IST); missing = 7 am – 10 pm. */
+  hours?: StoreHours | null;
 }
 
 export interface ProductInfo {
@@ -74,6 +76,10 @@ export interface InventoryRow {
   lowStock: boolean;
   nearestExpiryMs: number | null;
   nextBatchNumber: string | null;
+  /** Shop catalogue only: festival sale price per unit (GST included) while a sale is live. */
+  salePrice?: number | null;
+  salePercent?: number | null;
+  saleName?: string | null;
 }
 
 export interface LedgerRow {
@@ -272,7 +278,86 @@ export interface PlaceOrderInput {
   storeId: string;
   /** API hold: outcome of the mock UPI / card payment. */
   simulateOutcome?: 'success' | 'fail';
+  /** Offer code typed or tapped in the cart. */
+  couponCode?: string | null;
+  /** Rider tip in paise (goes fully to the rider; not on the GST invoice). */
+  tip?: number;
+  /** Deliver in this slot instead of now (required while the store is closed). */
+  slot?: { startMs: number; endMs: number } | null;
 }
+
+/** What the cart shows, priced by the same rules as placeOrder (sale prices, coupon, delivery, tip). */
+export interface CartQuote {
+  storeId: string;
+  /** Before the festival sale, GST included. */
+  mrpTotal: number;
+  itemsTotal: number;
+  saleSavings: number;
+  deliveryFee: number;
+  deliveryFeeBefore: number;
+  couponCode: string | null;
+  couponDiscount: number;
+  freeDelivery: boolean;
+  /** Why the typed code did not apply (the rest of the quote ignores it). */
+  couponError: string | null;
+  tip: number;
+  roundOff: number;
+  grandTotal: number;
+  payable: number;
+  /** productId → sale applied */
+  sale: Record<string, { name: string; percentOff: number; unitPrice: number }>;
+}
+
+/** Live offers for a store's shoppers. */
+export interface ShopPromos {
+  banners: Banner[];
+  popups: Banner[];
+  sales: SaleEvent[];
+  /** Codes shown in the cart's offer list. */
+  coupons: Coupon[];
+  /** null = the owner has not set hours: orders any time; slots follow 7 am – 10 pm. */
+  hours: StoreHours | null;
+}
+
+export interface PromoBundle {
+  banners: Banner[];
+  sales: SaleEvent[];
+  coupons: Coupon[];
+}
+
+export type PromoKind = 'banner' | 'sale' | 'coupon';
+
+export interface RatingRow {
+  orderId: string;
+  storeId: string;
+  riderUid: string | null;
+  riderName: string | null;
+  stars: number;
+  riderStars: number | null;
+  tags: string[];
+  comment: string | null;
+  customerName: string | null;
+  atMs: number;
+}
+
+export interface LoginRow {
+  uid: string;
+  name: string | null;
+  role: string;
+  device: string;
+  atMs: number;
+}
+
+export interface DeviceRegistration {
+  deviceId: string;
+  label: string;
+  platform: 'web' | 'android' | 'ios';
+  pushToken?: string | null;
+  /** True right after an OTP sign-in: also records a login in the audit log. */
+  isLogin?: boolean;
+}
+
+export type { Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleEventInput, Slot, StoreHours };
 
 export interface OrderRow {
   orderId: string;
@@ -303,6 +388,17 @@ export interface OrderRow {
   riderPhone?: string | null;
   /** Rider attached a proof-of-delivery photo. */
   hasPod?: boolean;
+  /** Festival sale: price per unit before the sale, per product. */
+  listPrices?: Record<string, number>;
+  couponCode?: string | null;
+  couponDiscount?: number;
+  saleSavings?: number;
+  tip?: number;
+  /** grandTotal + tip — what the customer pays. */
+  payable?: number;
+  /** Scheduled delivery window. */
+  slot?: { startMs: number; endMs: number } | null;
+  rating?: { stars: number; riderStars: number | null; tags: string[]; comment: string | null; atMs: number } | null;
 }
 
 export interface WalletTxn {
@@ -648,6 +744,39 @@ export interface DataClient {
   listKhataEntries(accountId: string): Promise<KhataEntryRow[]>;
   /** Customer: their khata at the shop (matched by their mobile number), with recent entries. */
   myKhata(): Promise<{ accounts: KhataAccountRow[]; entries: KhataEntryRow[] }>;
+
+  /* Phase 6 · promotions (festival banners, popup, sale prices, coupons) */
+  /** Public: live banners, popups, sales, visible coupons and store hours for a store's shoppers. */
+  shopPromos(storeId: string): Promise<ShopPromos>;
+  /** Customer: prices the cart exactly as placeOrder will. */
+  quoteOrder(input: PlaceOrderInput): Promise<CartQuote>;
+  /** Shop owner: every banner, sale and coupon (live, scheduled and ended). */
+  listPromos(): Promise<PromoBundle>;
+  saveBanner(input: BannerInput & { notify?: boolean }): Promise<Banner>;
+  saveSale(input: SaleEventInput): Promise<SaleEvent>;
+  saveCoupon(input: CouponInput & { notify?: boolean }): Promise<Coupon>;
+  setPromoActive(kind: PromoKind, id: string, active: boolean): Promise<void>;
+  deletePromo(kind: PromoKind, id: string): Promise<void>;
+  setStoreHours(storeId: string, hours: StoreHours): Promise<void>;
+
+  /* Phase 6 · ratings */
+  rateOrder(input: RatingInput): Promise<void>;
+  /** Shop owner / staff: newest first. */
+  listRatings(storeId: string, max?: number): Promise<RatingRow[]>;
+
+  /* Phase 6 · notifications */
+  /** Bell inbox for the signed-in person (their own + their store's + their role's + shop offers). Newest first. */
+  listNotifications(max?: number): Promise<Notif[]>;
+
+  /* Phase 6 · sessions */
+  /** Registers / refreshes this device (and its push token). Returns revoked=true when it was signed out from another device. */
+  registerDevice(input: DeviceRegistration): Promise<{ revoked: boolean }>;
+  listDevices(): Promise<DeviceInfo[]>;
+  signOutDevice(deviceId: string): Promise<void>;
+  /** Signs every device out (this one too). */
+  signOutEverywhere(): Promise<void>;
+  /** Shop owner: who signed in to the shop's apps, newest first. Super admin: everyone. */
+  listLogins(max?: number): Promise<LoginRow[]>;
 
   /* support (all roles) */
   createSupportTicket(input: TicketInput): Promise<{ ticketId: string }>;

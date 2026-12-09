@@ -24,11 +24,20 @@ def browser(width=1280, height=900):
 def go(pg, path, wait=2000):
     pg.goto(BASE + path)
     pg.wait_for_timeout(wait)
+    dismiss_popup(pg)
+
+def dismiss_popup(pg):
+    """Closes the once-a-day festival popup if it is showing (a shopper taps "Not now")."""
+    d = pg.locator('[role=dialog]', has_text='You will see this once a day')
+    if d.count():
+        d.get_by_role('button', name='Not now').click()
+        pg.wait_for_timeout(300)
 
 def login(pg, label):
     go(pg, '/login/', 1500)
     pg.get_by_role('button', name=re.compile('^' + re.escape(label))).first.click()
     pg.wait_for_timeout(2500)
+    dismiss_popup(pg)
 
 def click(pg, name, exact=False, nth=0, wait=1200, scope=None):
     loc = (scope or pg).get_by_role('button', name=name, exact=exact) if isinstance(name, str) else (scope or pg).get_by_role('button', name=name)

@@ -1,4 +1,5 @@
 /** Building blocks for the team apps (owner, staff, rider, compliance, admin). */
+import { BellButton } from '@/lib/engage';
 import * as React from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
@@ -25,15 +26,18 @@ export function RoleGate({ roles, children }: { roles: AppUser['role'][]; childr
 export function SignOutButton() {
   const { client } = useData();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Sign out"
-      hitSlop={10}
-      className="px-3"
-      onPress={() => void client.signOut().then(() => router.replace('/login'))}
-    >
-      <LogOut color="#7a6352" size={20} />
-    </Pressable>
+    <View className="flex-row items-center">
+      <BellButton />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Sign out"
+        hitSlop={10}
+        className="px-3"
+        onPress={() => void client.signOut().then(() => router.replace('/login'))}
+      >
+        <LogOut color="#7a6352" size={20} />
+      </Pressable>
+    </View>
   );
 }
 

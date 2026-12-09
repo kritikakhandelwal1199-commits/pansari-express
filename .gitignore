@@ -27,3 +27,4 @@ preview/web/dist/
 preview/dist/
 .vercel/
 edge/worker/wrangler.live.toml
+apps/mobile/google-services.json

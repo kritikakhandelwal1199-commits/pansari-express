@@ -14,6 +14,7 @@
 import { computeInvoice, type InvoiceComputation, type TaxLineInput } from '../gst/engine.js';
 import { financialYear, formatInvoiceNo } from '../gst/invoiceNumber.js';
 import type { Paise } from '../money.js';
+import { roundHalfUp } from '../money.js';
 import type { ComplianceStatus, GstSlab, PaymentMethod, SalesChannel, StockMovement, TaxType, Uqc } from '../schema.js';
 import { EXPIRY_ALERT_DAYS } from '../schema.js';
 
@@ -52,6 +53,8 @@ export interface ProductTax {
   taxType: TaxType;
   unit: Uqc;
   complianceStatus: ComplianceStatus;
+  /** Used by festival sales that cover a whole category. */
+  category?: string;
 }
 
 export interface DerivedInventory {
@@ -152,6 +155,10 @@ export interface SaleRequest {
   actorUid: string;
   /** Online only: service charges billed on the same invoice (e.g. delivery fee). */
   charges?: SaleCharge[];
+  /** Online only: festival sale price per product (GST treatment as the stored price; must be below it). */
+  priceOverrides?: Record<string, Paise>;
+  /** Online only: coupon share per product, in the line's own price terms (pre-tax for EXCLUSIVE lines). Shown on the invoice. */
+  lineDiscounts?: Record<string, Paise>;
 }
 
 export interface SaleCharge {
@@ -184,6 +191,10 @@ export interface PlannedLine {
   gstSlab: GstSlab;
   cessRate: number;
   batchAllocations: { batchId: string; qty: number }[];
+  /** Price before the festival sale (only when a sale price was used). */
+  listPrice?: Paise;
+  /** Coupon discount on this line, in the line's price terms. */
+  discount?: Paise;
 }
 
 export interface LedgerPlan {
@@ -254,17 +265,25 @@ export function planSale(req: SaleRequest, snap: SaleSnapshot): SalePlan {
     }
     inventoryWrites.push({ productId, ...deriveInventory(batches, inv.reorderThreshold, snap.nowMs) });
     const first = allocations[0]!;
+    const online = req.channel === 'ONLINE';
+    const override = online ? req.priceOverrides?.[productId] : undefined;
+    if (override !== undefined && !(Number.isSafeInteger(override) && override > 0 && override <= inv.sellingPrice)) throw new StockError('BAD_AMOUNT', `Bad sale price for ${p.name}`, productId);
+    const unitPrice = override ?? inv.sellingPrice;
+    const discount = online ? req.lineDiscounts?.[productId] ?? 0 : 0;
+    if (!(Number.isSafeInteger(discount) && discount >= 0 && discount <= roundHalfUp(unitPrice * qty))) throw new StockError('BAD_AMOUNT', `Bad discount for ${p.name}`, productId);
     lines.push({
       productId,
       name: p.name,
       hsnCode: p.hsnCode,
       qty,
       unit: p.unit,
-      unitPrice: inv.sellingPrice,
+      unitPrice,
       taxType: p.taxType,
       gstSlab: p.gstSlab,
       cessRate: p.cessRate,
       batchAllocations: allocations.map((a) => ({ batchId: a.batchId, qty: a.qty })),
+      ...(override !== undefined && override < inv.sellingPrice ? { listPrice: inv.sellingPrice } : {}),
+      ...(discount > 0 ? { discount } : {}),
     });
     firstBatch.set(productId, { batchNumber: first.batchNumber, expiryMs: first.expiryMs });
   }
@@ -285,6 +304,7 @@ export function planSale(req: SaleRequest, snap: SaleSnapshot): SalePlan {
         taxType: l.taxType,
         gstSlab: l.gstSlab,
         cessRate: l.cessRate,
+        ...(l.discount ? { discount: l.discount } : {}),
         batchNumber: fb.batchNumber,
         expiryDate: fb.expiryMs ? ddmmyyyy(fb.expiryMs) : null,
       };

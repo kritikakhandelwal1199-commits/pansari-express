@@ -8,7 +8,7 @@ cd apps/web && NEXT_PUBLIC_BASE_PATH=/pansari-express npx next build      # → 
 mkdir -p /tmp/site && ln -sfn $PWD/out /tmp/site/pansari-express && (cd /tmp/site && python3 -m http.server 8770 &)
 rm -rf /tmp/e2e-profile
 python3 e2e/smoke.py                      # every role opens every page, no errors
-for f in f1a f1b f1c f1d f1e f1f f1g f1h f1i f2 f2f f3b f3c f3e f3f f4c f5d f5e f6c f6e f7c f7e f8c f8d f9b f10b f11 f12; do python3 e2e/flows/$f.py; done
+for f in f0 f1a f1b f1c f1d f1e f1f f1g f1h f1i f2 f2f f3b f3c f3e f3f f4c f5d f5e f6c f6e f7c f7e f8c f8d f9b f10b f11 f12 p6; do python3 e2e/flows/$f.py; done
 ```
 
 | Script | What it checks |
@@ -25,5 +25,7 @@ for f in f1a f1b f1c f1d f1e f1f f1g f1h f1i f2 f2f f3b f3c f3e f3f f4c f5d f5e 
 | f10b | Help chat (Hinglish) → help request reaches the shop |
 | f11 | Shop rejects a paid order → customer sees reason, refund to wallet |
 | f12 | Rider delivery photo → customer sees it; owner records rider payout |
+| f0 | Customer signs in on the shared profile (start of the chain) |
+| p6 | Phase 6: festival banner + once-a-day popup, Hinglish search, sale price, coupon (first-order refused, FREEDEL), tip, delivery slot, store notification, owner adds a Diwali banner in one tap and switches it off, sign-ins, ratings |
 | m1 | Phone app (expo web export served by spa_server.py on :8781): every role's screens |
 | p5 | Phase 5: dashboard, khata payment, POS khata bill, GSTR-1 JSON |

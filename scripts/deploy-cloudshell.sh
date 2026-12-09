@@ -67,7 +67,7 @@ if [ -z "${WEB_APP_ID:-}" ]; then
 fi
 CFG=$($FB apps:sdkconfig WEB "$WEB_APP_ID" --project "$PROJECT" --json)
 cfg() { printf '%s' "$CFG" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s).result;const c=r.sdkConfig||r;process.stdout.write(String(c['$1']||''))})"; }
-API_KEY=$(cfg apiKey); AUTH_DOMAIN=$(cfg authDomain); BUCKET=$(cfg storageBucket); APP_ID=$(cfg appId)
+API_KEY=$(cfg apiKey); AUTH_DOMAIN=$(cfg authDomain); BUCKET=$(cfg storageBucket); APP_ID=$(cfg appId); SENDER_ID=$(cfg messagingSenderId)
 [ -n "$API_KEY" ] || { echo "Could not read the web config"; exit 1; }
 [ -n "$BUCKET" ] || BUCKET="$PROJECT.firebasestorage.app"
 EDGE="${EDGE_URL:-}"
@@ -82,6 +82,8 @@ NEXT_PUBLIC_FIREBASE_APP_ID=$APP_ID
 NEXT_PUBLIC_FUNCTIONS_REGION=$REGION
 NEXT_PUBLIC_USE_EMULATORS=false
 NEXT_PUBLIC_EDGE_URL=$EDGE
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=$SENDER_ID
+NEXT_PUBLIC_FCM_VAPID_KEY=${FCM_VAPID_KEY:-}
 EOF
 cat > apps/mobile/.env <<EOF
 EXPO_PUBLIC_DATA_MODE=firebase

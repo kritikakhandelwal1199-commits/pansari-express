@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { Button, ErrorText, Field } from '@/components/ui';
 import { errMsg, useData } from '@/lib/data';
 import { landing } from '@/lib/roles';
+import { markJustLoggedIn } from '@/lib/engage';
+import { authErrorText, otpSendBlocked, resendWaitSeconds } from '@pansari/shared';
 
 export default function Login() {
   const { client } = useData();
@@ -13,6 +15,21 @@ export default function Login() {
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const e164 = (v: string) => `+91${v.replace(/\D/g, '').slice(-10)}`;
+  const [sent, setSent] = React.useState<number[]>([]);
+  const [, tick] = React.useState(0);
+  React.useEffect(() => {
+    const t = setInterval(() => tick((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const wait = resendWaitSeconds(sent.at(-1) ?? null, Date.now());
+  const sendCode = () =>
+    go(async () => {
+      const blocked = otpSendBlocked(sent, Date.now());
+      if (blocked) throw new Error(blocked);
+      const r = await client.sendOtp(e164(phone));
+      setSent((x) => [...x, Date.now()]);
+      setVid(r.verificationId);
+    });
 
   async function go(fn: () => Promise<void>) {
     setBusy(true);
@@ -20,13 +37,14 @@ export default function Login() {
     try {
       await fn();
     } catch (e) {
-      setErr(errMsg(e));
+      setErr(authErrorText((e as { code?: string })?.code, errMsg(e)));
     } finally {
       setBusy(false);
     }
   }
   /** Customers go back to where they were; team members open their own app. */
   const done = async (u: { role: string }) => {
+    markJustLoggedIn();
     const to = landing(u?.role);
     if (to === '/' && router.canGoBack()) router.back();
     else router.replace(to);
@@ -39,12 +57,13 @@ export default function Login() {
       {!vid ? (
         <>
           <Field label="Mobile number" keyboardType="phone-pad" value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" autoFocus />
-          <Button title="Send OTP" busy={busy} disabled={phone.replace(/\D/g, '').length < 10} onPress={() => go(async () => setVid((await client.sendOtp(e164(phone))).verificationId))} />
+          <Button title="Send OTP" busy={busy} disabled={phone.replace(/\D/g, '').length < 10} onPress={sendCode} />
         </>
       ) : (
         <>
           <Field label={`OTP sent to ${e164(phone)}`} keyboardType="number-pad" maxLength={6} value={code} onChangeText={(t) => setCode(t.replace(/\D/g, ''))} autoFocus />
           <Button title="Verify and continue" busy={busy} disabled={code.length !== 6} onPress={() => go(async () => { await done(await client.verifyOtp(vid, code)); })} />
+          <Pressable disabled={wait > 0 || busy} onPress={sendCode}><Text className={`text-center font-semibold ${wait > 0 ? 'text-muted' : 'text-kum underline'}`}>{wait > 0 ? `Resend code in ${wait} s` : 'Resend code'}</Text></Pressable>
           <Pressable onPress={() => setVid(null)}><Text className="text-center font-semibold text-muted underline">Use a different number</Text></Pressable>
         </>
       )}

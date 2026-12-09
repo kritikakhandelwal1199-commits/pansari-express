@@ -10,6 +10,7 @@ import { LogOut, type LucideIcon } from 'lucide-react';
 import { Brand } from '@/components/common';
 import { Button, Select } from '@/components/ui';
 import { useData } from '@/lib/data/provider';
+import { NotificationBell } from '@/components/engage';
 import type { AppUser, StoreInfo } from '@/lib/data/types';
 import { cn } from '@/lib/utils';
 
@@ -76,6 +77,7 @@ export function PortalShell({
             <Brand sub={sub} className="shrink-0" />
             <div className="flex min-w-0 items-center gap-2">
               {storePicker}
+              <NotificationBell />
               <Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => data.signOut()}>
                 <LogOut className="size-5" />
               </Button>
@@ -95,7 +97,10 @@ export function PortalShell({
     <div className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="no-print glass sticky top-0 z-30 border-b border-line px-4 py-3 lg:h-dvh lg:border-b-0 lg:border-r lg:py-6">
         <div className="flex items-center justify-between gap-3 lg:block">
-          <Brand sub={sub} />
+          <div className="flex items-center justify-between gap-2">
+            <Brand sub={sub} />
+            <NotificationBell />
+          </div>
           <div className="lg:mt-6">{storePicker}</div>
         </div>
         <nav className="-mx-1 mt-3 flex gap-1 overflow-x-auto lg:mx-0 lg:mt-6 lg:grid" aria-label={`${sub} sections`}>

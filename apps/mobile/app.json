@@ -48,6 +48,13 @@
           "photosPermission": "Pansari uses your photos to upload KYC documents and delivery photos.",
           "cameraPermission": "Pansari uses the camera to photograph documents and deliveries."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#a3122b",
+          "defaultChannel": "orders"
+        }
       ]
     ],
     "experiments": {

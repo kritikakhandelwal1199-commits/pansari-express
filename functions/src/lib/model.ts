@@ -55,6 +55,7 @@ export function productTaxFromDoc(d: DocumentSnapshot): ProductTax {
     taxType: d.get('taxType') === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
     unit: d.get('unit'),
     complianceStatus: d.get('complianceStatus'),
+    category: typeof d.get('category') === 'string' ? String(d.get('category')) : undefined,
   };
 }
 

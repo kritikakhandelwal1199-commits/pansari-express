@@ -1,7 +1,7 @@
 /** Customer shop state on the phone: address → serving store → catalogue → cart. */
 import * as React from 'react';
 import { deliveryFee, MIN_ORDER_VALUE, roundHalfUp } from '@pansari/shared';
-import type { Address, CustomerProfile, DeliveryCheck, InventoryRow } from '@pansari/client';
+import type { Address, CustomerProfile, DeliveryCheck, InventoryRow, ShopPromos } from '@pansari/client';
 import { useData, useResource } from './data';
 
 interface Cart { storeId: string; items: Record<string, number> }
@@ -28,6 +28,7 @@ export interface ShopState {
   /** Paise added or removed by rounding to the rupee (as on the bill). */
   roundOff: number;
   minOrderShort: number;
+  promos: ShopPromos | null;
 }
 
 const Ctx = React.createContext<ShopState | null>(null);
@@ -53,6 +54,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const check = useResource(() => client.checkDelivery(address ? { pincode: address.pincode, location: address.location } : { pincode: '302003' }), [client, address?.id, address?.pincode]);
   const storeId = check.data?.storeId ?? 'S1';
   const catalog = useResource(() => client.shopCatalog(storeId), [client, storeId]);
+  const promos = useResource(() => client.shopPromos(storeId), [client, storeId]);
 
   const save = (c: Cart) => {
     storage.setItem('px-cart', JSON.stringify(c));
@@ -64,7 +66,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
   const byId = new Map((catalog.data ?? []).map((r) => [r.productId, r]));
   const lines = Object.entries(cart.items).map(([id, qty]) => ({ row: byId.get(id)!, qty })).filter((l) => l.row);
-  const itemsTotal = lines.reduce((a, l) => a + roundHalfUp(l.row.shelfPrice * l.qty), 0);
+  const itemsTotal = lines.reduce((a, l) => a + roundHalfUp((l.row.salePrice ?? l.row.shelfPrice) * l.qty), 0);
   const fee = check.data?.serviceable && itemsTotal > 0 ? deliveryFee(itemsTotal, check.data) : 0;
 
   const value: ShopState = {
@@ -98,6 +100,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     total: roundHalfUp((itemsTotal + fee) / 100) * 100,
     roundOff: roundHalfUp((itemsTotal + fee) / 100) * 100 - (itemsTotal + fee),
     minOrderShort: itemsTotal > 0 && itemsTotal < MIN_ORDER_VALUE ? MIN_ORDER_VALUE - itemsTotal : 0,
+    promos: promos.data,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

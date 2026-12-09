@@ -45,6 +45,22 @@ export const COL = {
   khataAccounts: 'khata_accounts',
   /** khata_entries/{id} — append-only credit sales and payments. Server-written. */
   khataEntries: 'khata_entries',
+  /** banners/{id} — festival banners + the once-a-day popup. Public read when live; written by savePromo. */
+  banners: 'banners',
+  /** sales/{id} — festival sale prices (percent off products or a category). Public read; server-written. */
+  sales: 'sales',
+  /** coupons/{vendorId_CODE} — server-written; customers see visible ones; checked again at placeOrder. */
+  coupons: 'coupons',
+  /** coupon_uses/{vendorId_CODE_uid} — how many times a customer used a code. Server-written. */
+  couponUses: 'coupon_uses',
+  /** ratings/{orderId} — customer ratings of delivered orders. Server-written. */
+  ratings: 'ratings',
+  /** notifications/{id} — bell inbox (audience USER / STORE / ROLE / VENDOR). Server-written. */
+  notifications: 'notifications',
+  /** users/{uid}/devices/{deviceId} — signed-in devices + push tokens. Server-written. */
+  devices: 'devices',
+  /** push_tokens/{token-hash} — where to send push messages (uid, role, vendor, stores). Server-only. */
+  pushTokens: 'push_tokens',
   auditLogs: 'audit_logs',
   platformConfig: 'platform_config',
 } as const;

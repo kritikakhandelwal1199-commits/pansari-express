@@ -16,6 +16,8 @@ export interface AuditInput {
   before?: unknown;
   after?: unknown;
   ip?: string | null;
+  /** Lets a shop owner read their shop's sign-ins (rules: action auth.login + vendorId). */
+  vendorId?: string | null;
 }
 
 /** Append-only audit trail. Clients can never write audit_logs (see firestore.rules). */
@@ -29,6 +31,7 @@ export async function writeAudit(a: AuditInput): Promise<void> {
     after: a.after === undefined ? null : JSON.stringify(a.after),
     ip: a.ip ?? null,
     at: FieldValue.serverTimestamp(),
+    ...(a.vendorId ? { vendorId: a.vendorId } : {}),
   };
   await db.collection(COL.auditLogs).add(doc);
 }

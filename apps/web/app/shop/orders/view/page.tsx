@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Check, FileText, KeyRound, Loader2, MapPin, PartyPopper, XCircle } from 'lucide-react';
-import { customerCanCancel, ONLINE_FLOW } from '@pansari/shared';
+import { customerCanCancel, ONLINE_FLOW, slotText } from '@pansari/shared';
+import { RatingCard } from '@/components/engage';
 import { ErrorNote, useToast } from '@/components/common';
 import { useShop } from '@/components/shop';
 import { PodPhoto, RiderTracker } from '@/components/phase4';
@@ -71,7 +72,7 @@ function OrderView() {
           <PartyPopper className="size-7" />
           <div>
             <div className="text-lg font-extrabold">Order placed!</div>
-            <div className="text-sm text-white/90">{o.storeName} is getting it ready. Arriving in about {o.etaMinutes ?? 10} minutes.</div>
+            <div className="text-sm text-white/90">{o.slot ? `${o.storeName} will deliver in your slot: ${slotText(o.slot, Date.now())}.` : `${o.storeName} is getting it ready. Arriving in about ${o.etaMinutes ?? 10} minutes.`}</div>
           </div>
         </motion.div>
       ) : null}
@@ -80,7 +81,7 @@ function OrderView() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="num text-[13px] text-muted">Order {o.orderId} · {fmtTime(o.placedMs)}</div>
-            <div className="mt-1 text-2xl font-extrabold">{closed ? st.label : o.status === 'DELIVERED' ? 'Delivered' : `Arriving in ~${o.etaMinutes ?? 10} min`}</div>
+            <div className="mt-1 text-2xl font-extrabold">{closed ? st.label : o.status === 'DELIVERED' ? 'Delivered' : o.slot && ['PLACED', 'ACCEPTED', 'PICKING', 'PACKED'].includes(o.status) ? `Scheduled · ${slotText(o.slot, Date.now())}` : `Arriving in ~${o.etaMinutes ?? 10} min`}</div>
           </div>
           <Badge tone={st.tone}>{st.label}</Badge>
         </div>
@@ -156,12 +157,27 @@ function OrderView() {
             <span className="num">{rs(c.amount)}</span>
           </div>
         ))}
+        {o.couponCode && o.couponDiscount ? (
+          <div className="flex justify-between text-[15px] text-leaf">
+            <span>Coupon {o.couponCode} (on the bill)</span>
+            <span className="num">−{rs(o.couponDiscount)}</span>
+          </div>
+        ) : null}
+        {o.tip ? (
+          <div className="flex justify-between text-[15px]">
+            <span>Rider tip (not on the GST bill)</span>
+            <span className="num">{rs(o.tip)}</span>
+          </div>
+        ) : null}
         <div className="flex justify-between border-t border-line pt-2 font-extrabold">
           <span>Total ({PAYMENT_LABEL[o.payment.method]}{o.payment.status === 'PENDING' ? ', pay on delivery' : ''})</span>
-          <span className="num">{rs(o.grandTotal)}</span>
+          <span className="num">{rs(o.payable ?? o.grandTotal)}</span>
         </div>
         <div className="text-[12px] text-muted">Includes GST {rs(o.totalTax)}</div>
+        {(o.saleSavings ?? 0) + (o.couponDiscount ?? 0) > 0 ? <div className="text-[13px] font-bold text-leaf">You saved {rs((o.saleSavings ?? 0) + (o.couponDiscount ?? 0))} on this order</div> : null}
       </Card>
+
+      <RatingCard order={o} onDone={order.reload} />
 
       {o.deliveryAddress ? (
         <Card className="flex items-start gap-3 text-sm">
@@ -177,7 +193,7 @@ function OrderView() {
       ) : null}
 
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
-        <DialogContent title="Cancel this order?" description={o.payment.status === 'PAID' ? `${rs(o.grandTotal)} will go back to your Pansari wallet right away.` : 'Nothing has been charged.'}>
+        <DialogContent title="Cancel this order?" description={o.payment.status === 'PAID' ? `${rs(o.payable ?? o.grandTotal)} will go back to your Pansari wallet right away.` : 'Nothing has been charged.'}>
           <Field label="Reason (optional)">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ordered by mistake" maxLength={140} />
           </Field>

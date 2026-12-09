@@ -1,4 +1,5 @@
 'use client';
+import { slotText } from '@pansari/shared';
 import * as React from 'react';
 import { Bike, KeyRound, Loader2, MapPin, MessageCircle, Phone, RefreshCw } from 'lucide-react';
 import { nextForwardStatus, operatorCanCancel, orderUpdateText, whatsappLink, riderHasPicked, type OrderStatus } from '@pansari/shared';
@@ -91,9 +92,15 @@ export default function OnlineOrdersPage() {
                     <span className="num text-[13px] text-muted">{fmtTime(o.placedMs)}</span>
                   </div>
                   <div className="num mt-1 text-[13px] text-muted">#{o.orderId}{o.invoiceNo ? ` · ${o.invoiceNo}` : ''}</div>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {o.slot ? <span className="rounded-lg bg-haldi/25 px-2 py-0.5 text-[12px] font-bold">Deliver {slotText(o.slot, Date.now())}</span> : null}
+                    {o.couponCode ? <span className="rounded-lg bg-leaf/15 px-2 py-0.5 text-[12px] font-bold text-leaf">{o.couponCode}</span> : null}
+                    {o.tip ? <span className="rounded-lg bg-kum/10 px-2 py-0.5 text-[12px] font-bold text-kum">{rs(o.tip)} rider tip</span> : null}
+                    {o.rating ? <span className="rounded-lg bg-surface-2 px-2 py-0.5 text-[12px] font-bold">{o.rating.stars}★ rated</span> : null}
+                  </div>
                 </div>
                 <div className="text-right">
-                  <div className="num text-xl font-extrabold">{rs(o.grandTotal)}</div>
+                  <div className="num text-xl font-extrabold">{rs(o.payable ?? o.grandTotal)}</div>
                   <div className="text-[12px] text-muted">
                     {PAYMENT_LABEL[o.payment.method]} · {o.payment.status === 'PAID' ? 'paid' : o.payment.status === 'REFUNDED' ? 'refunded' : 'collect on delivery'}
                   </div>
@@ -112,7 +119,7 @@ export default function OnlineOrdersPage() {
                   <div className="flex items-center gap-2">
                     <Phone className="size-4 text-muted" /> {o.customerName ?? 'Customer'} {o.customerPhone ? <a className="num font-semibold text-kum" href={`tel:${o.customerPhone}`}>{o.customerPhone}</a> : null}
                     {o.customerPhone ? (
-                      <a className="ml-auto inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[12px] font-semibold hover:border-leaf" target="_blank" rel="noreferrer" href={whatsappLink(o.customerPhone, orderUpdateText(o.status, { storeName: o.storeName, orderId: o.orderId, grandTotal: o.grandTotal, codDue: o.payment.method === 'COD' && o.payment.status !== 'PAID' }))}>
+                      <a className="ml-auto inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[12px] font-semibold hover:border-leaf" target="_blank" rel="noreferrer" href={whatsappLink(o.customerPhone, orderUpdateText(o.status, { storeName: o.storeName, orderId: o.orderId, grandTotal: o.payable ?? o.grandTotal, codDue: o.payment.method === 'COD' && o.payment.status !== 'PAID' }))}>
                         <MessageCircle className="size-3.5 text-leaf" /> WhatsApp update
                       </a>
                     ) : null}
@@ -166,7 +173,7 @@ export default function OnlineOrdersPage() {
           <Field label="Delivery code">
             <Input inputMode="numeric" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} autoFocus className="num text-center text-2xl tracking-[0.4em]" />
           </Field>
-          {otpFor?.payment.status === 'PENDING' ? <p className="rounded-xl bg-haldi/20 p-2 text-sm font-semibold">Collect {rs(otpFor.grandTotal)} in cash before confirming.</p> : null}
+          {otpFor?.payment.status === 'PENDING' ? <p className="rounded-xl bg-haldi/20 p-2 text-sm font-semibold">Collect {rs(otpFor.payable ?? otpFor.grandTotal)} in cash before confirming.</p> : null}
           {err ? <ErrorNote>{err}</ErrorNote> : null}
           <Button size="lg" variant="leaf" disabled={otp.length !== 4 || !!busyId} onClick={() => otpFor && move(otpFor, 'DELIVERED', { otp })}>
             Mark delivered

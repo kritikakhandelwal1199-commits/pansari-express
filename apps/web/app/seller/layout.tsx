@@ -2,7 +2,8 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BadgeCheck, BookOpen, BookText, Bike, Boxes, FileText, LayoutGrid, LifeBuoy, LogOut, Map as MapIcon, Package, PackageCheck, QrCode, ScanBarcode, Users } from 'lucide-react';
+import { BadgeCheck, BookOpen, BookText, Bike, Boxes, FileText, LayoutGrid, LifeBuoy, LogOut, Map as MapIcon, Megaphone, Package, PackageCheck, QrCode, ScanBarcode, ShieldCheck, Star, Users } from 'lucide-react';
+import { NotificationBell } from '@/components/engage';
 import { ChatWidget } from '@/components/ChatWidget';
 import { Brand, RequireStaff, useSelectedStore } from '@/components/common';
 import { Button, Select } from '@/components/ui';
@@ -17,6 +18,8 @@ const NAV = [
   { href: '/seller/map', label: 'Delivery map', icon: MapIcon, roles: ['seller', 'staff'] },
   { href: '/seller/riders', label: 'Riders & cash', icon: Users, roles: ['seller', 'staff'] },
   { href: '/seller/khata', label: 'Khata (udhaar)', icon: BookOpen, roles: ['seller', 'staff'] },
+  { href: '/seller/offers', label: 'Offers & festivals', icon: Megaphone, roles: ['seller'] },
+  { href: '/seller/ratings', label: 'Ratings', icon: Star, roles: ['seller', 'staff'] },
   { href: '/seller/products', label: 'Products', icon: Package, roles: ['seller', 'super_admin'] },
   { href: '/seller/inventory', label: 'Stock', icon: Boxes, roles: ['seller', 'staff'] },
   { href: '/seller/ledger', label: 'Stock ledger', icon: BookText, roles: ['seller', 'staff'] },
@@ -24,6 +27,7 @@ const NAV = [
   { href: '/seller/qr', label: 'Store QR', icon: QrCode, roles: ['seller'] },
   { href: '/seller/kyc', label: 'Business KYC', icon: BadgeCheck, roles: ['seller'] },
   { href: '/seller/support', label: 'Help requests', icon: LifeBuoy, roles: ['seller', 'staff', 'super_admin'] },
+  { href: '/seller/security', label: 'Sign-ins & devices', icon: ShieldCheck, roles: ['seller', 'staff', 'super_admin'] },
 ];
 
 function Shell({ user, children }: { user: AppUser; children: React.ReactNode }) {
@@ -40,7 +44,10 @@ function Shell({ user, children }: { user: AppUser; children: React.ReactNode })
       <div className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="no-print glass sticky top-0 z-30 border-b border-line px-4 py-3 lg:h-dvh lg:border-b-0 lg:border-r lg:py-6">
           <div className="flex items-center justify-between gap-3 lg:block">
-            <Brand sub="Seller portal" />
+            <div className="flex items-center justify-between gap-2">
+              <Brand sub="Seller portal" />
+              <NotificationBell />
+            </div>
             <div className="flex items-center gap-2 lg:mt-6 lg:grid">
               {value.stores.length > 1 ? (
                 <Select aria-label="Store" value={storeId} onChange={(e) => setStoreId(e.target.value)} className="h-10 w-auto max-w-[180px] text-sm lg:w-full lg:max-w-none">

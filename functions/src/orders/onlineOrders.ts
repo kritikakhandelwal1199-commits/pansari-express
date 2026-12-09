@@ -46,6 +46,16 @@ import {
   type SaleCharge,
   type SaleSnapshot,
   JAIPUR_MAX_DELIVERY_METERS,
+  priceOnlineOrder,
+  checkOrderTiming,
+  normaliseCouponCode,
+  PromoError,
+  DeliveryError,
+  FeedbackError,
+  shelfPrice,
+  type Coupon,
+  type SaleEvent,
+  type StoreHours,
 } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
 import { db, writeAudit } from '../lib/admin.js';
@@ -63,7 +73,7 @@ function requireCustomer(c: Caller) {
 }
 
 function orderErr(e: unknown): never {
-  if (e instanceof OrderError) throw new HttpsError('failed-precondition', e.message, { code: e.code });
+  if (e instanceof OrderError || e instanceof PromoError || e instanceof DeliveryError || e instanceof FeedbackError) throw new HttpsError('failed-precondition', e.message, { code: e.code });
   toHttps(e);
 }
 
@@ -123,26 +133,103 @@ function walletWrite(tx: Transaction, uid: string, balanceBefore: number, amount
 }
 
 /* ------------------------------------------------------------------ */
-/* placeOrder                                                           */
+/* placeOrder + quoteOrder                                              */
 /* ------------------------------------------------------------------ */
-export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
-  const c = caller(req);
-  requireCustomer(c);
-  const d = (req.data ?? {}) as { addressId?: string; storeId?: string; items?: { productId: string; qty: number }[]; paymentMethod?: string; simulateOutcome?: 'success' | 'fail' };
+type OrderReq = { addressId?: string; storeId?: string; items?: { productId: string; qty: number }[]; paymentMethod?: string; simulateOutcome?: 'success' | 'fail'; couponCode?: string | null; tip?: number; slot?: { startMs: number; endMs: number } | null };
+
+function parseOrderReq(d: OrderReq) {
   const addressId = id(d.addressId, 'addressId');
   const storeIdQuoted = id(d.storeId, 'storeId');
-  const method = d.paymentMethod as (typeof ONLINE_PAYMENT_METHODS)[number];
+  const method = (d.paymentMethod ?? 'COD') as (typeof ONLINE_PAYMENT_METHODS)[number];
   if (!ONLINE_PAYMENT_METHODS.includes(method)) throw new HttpsError('invalid-argument', 'Choose a payment method');
   if (!Array.isArray(d.items) || d.items.length === 0 || d.items.length > 60) throw new HttpsError('invalid-argument', 'Your cart is empty');
   const items = d.items.map((i) => ({ productId: id(i?.productId, 'productId'), qty: Number(i?.qty) }));
+  const couponCode = d.couponCode ? normaliseCouponCode(String(d.couponCode)) || null : null;
+  const tip = d.tip === undefined || d.tip === null ? 0 : Number(d.tip);
+  const slot = d.slot && Number.isSafeInteger(d.slot.startMs) && Number.isSafeInteger(d.slot.endMs) ? { startMs: d.slot.startMs, endMs: d.slot.endMs } : null;
+  return { addressId, storeIdQuoted, method, items, couponCode, tip, slot };
+}
 
+/** Everything placeOrder needs that is read outside the transaction (address, zone, sales, order count). */
+async function orderContext(c: Caller, r: ReturnType<typeof parseOrderReq>) {
   const userRef = db.collection(COL.users).doc(c.uid);
   const user = await userRef.get();
-  const addr = ((user.get('addresses') as { id: string; location: { lat: number; lng: number }; stateCode: string; line1: string; city: string; pincode: string }[] | undefined) ?? []).find((a) => a.id === addressId);
+  const addr = ((user.get('addresses') as { id: string; location: { lat: number; lng: number }; stateCode: string; line1: string; city: string; pincode: string }[] | undefined) ?? []).find((a) => a.id === r.addressId);
   if (!addr) throw new HttpsError('invalid-argument', 'Choose a delivery address');
   const svc = await serviceability(addr.location);
   if (!svc.serviceable || !svc.store || !svc.fees) throw new HttpsError('failed-precondition', 'Sorry, we do not deliver to this address yet', { code: 'NOT_SERVICEABLE' });
-  if (svc.store.storeId !== storeIdQuoted) throw new HttpsError('failed-precondition', 'Your address is served by another store — your cart was refreshed', { code: 'STORE_CHANGED' });
+  if (svc.store.storeId !== r.storeIdQuoted) throw new HttpsError('failed-precondition', 'Your address is served by another store — your cart was refreshed', { code: 'STORE_CHANGED' });
+  const storeRef = db.collection(COL.stores).doc(svc.store.storeId);
+  const storeDoc = await storeRef.get();
+  const vendorId = String(storeDoc.get('vendorId'));
+  const now = Date.now();
+  const [salesSnap, prevOrders] = await Promise.all([
+    db.collection(COL.sales).where('vendorId', '==', vendorId).where('active', '==', true).get(),
+    db.collection(COL.orders).where('customerUid', '==', c.uid).where('status', 'not-in', ['CANCELLED', 'REJECTED']).count().get(),
+  ]);
+  const sales = salesSnap.docs.map((d) => ({ ...(d.data() as Omit<SaleEvent, 'saleId'>), saleId: d.id })).filter((x) => x.startsMs <= now && now < x.endsMs);
+  const hours = (storeDoc.get('hours') as StoreHours | undefined) ?? null;
+  return { userRef, addr, svc, storeRef, vendorId, sales, ordersBefore: prevOrders.data().count, hours };
+}
+
+async function priceInTx(tx: Transaction, c: Caller, r: ReturnType<typeof parseOrderReq>, ctx: Awaited<ReturnType<typeof orderContext>>, couponCode: string | null, name?: string | null) {
+  const nowMs = Date.now();
+  const store = await tx.get(ctx.storeRef);
+  const u = await tx.get(ctx.userRef);
+  const balance = Number(u.get('walletBalance') ?? 0);
+  const productIds = [...new Set(r.items.map((i) => i.productId))];
+  const couponRef = couponCode ? db.collection(COL.coupons).doc(`${ctx.vendorId}_${couponCode}`) : null;
+  const useRef = couponCode ? db.collection(COL.couponUses).doc(`${ctx.vendorId}_${couponCode}_${c.uid}`) : null;
+  const couponSnap = couponRef ? await tx.get(couponRef) : null;
+  const useSnap = useRef ? await tx.get(useRef) : null;
+  const snap = await saleSnapshot(tx, store, productIds, nowMs);
+  const displayName = name ?? ((u.get('displayName') as string | null) ?? null);
+  const base = { channel: 'ONLINE' as const, items: r.items, payment: { method: r.method, status: 'PENDING' as const, providerRef: null as string | null }, buyer: { name: displayName, address: `${ctx.addr.line1}, ${ctx.addr.city} ${ctx.addr.pincode}`, placeOfSupplyStateCode: ctx.addr.stateCode }, customerUid: c.uid, actorUid: c.uid };
+  const coupon = couponSnap?.exists ? ({ ...(couponSnap.data() as Coupon) }) : null;
+  const pr = priceOnlineOrder({ base, snap, fees: ctx.svc.fees!, sales: ctx.sales, couponCode, coupon, ordersBefore: ctx.ordersBefore, usesByUser: Number(useSnap?.get('count') ?? 0), tip: r.tip, walletBalance: balance });
+  return { pr, store, snap, balance, couponRef, useRef, displayName };
+}
+
+export const quoteOrder = onCall({ timeoutSeconds: 30 }, async (req) => {
+  const c = caller(req);
+  requireCustomer(c);
+  const r = parseOrderReq((req.data ?? {}) as OrderReq);
+  const ctx = await orderContext(c, r);
+  let couponError: string | null = null;
+  try {
+    const out = await db.runTransaction(async (tx) => {
+      try {
+        return await priceInTx(tx, c, r, ctx, r.couponCode);
+      } catch (e) {
+        if (!(e instanceof PromoError)) throw e;
+        couponError = e.message;
+        return await priceInTx(tx, c, r, ctx, null);
+      }
+    }, { readOnly: true });
+    const pr = out.pr;
+    const t = pr.plan.computation.totals;
+    const sale: Record<string, { name: string; percentOff: number; unitPrice: number }> = {};
+    for (const l of pr.plan.lines) if (pr.saleApplied[l.productId]) sale[l.productId] = { name: pr.saleApplied[l.productId]!.name, percentOff: pr.saleApplied[l.productId]!.percentOff, unitPrice: shelfPrice(l.unitPrice, l.taxType, l.gstSlab) };
+    return { storeId: out.store.id, mrpTotal: pr.itemsTotal + pr.saleSavings, itemsTotal: pr.itemsTotal, saleSavings: pr.saleSavings, deliveryFee: pr.charges.reduce((a, x) => a + x.amount, 0), deliveryFeeBefore: pr.deliveryFeeBefore, couponCode: pr.couponCode, couponDiscount: pr.couponDiscount, freeDelivery: pr.freeDelivery, couponError, tip: pr.tip, roundOff: t.roundOff, grandTotal: t.grandTotal, payable: pr.payable, sale };
+  } catch (e) {
+    orderErr(e);
+  }
+});
+
+export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
+  const c = caller(req);
+  requireCustomer(c);
+  const d = (req.data ?? {}) as OrderReq;
+  const r = parseOrderReq(d);
+  const method = r.method;
+  const ctx = await orderContext(c, r);
+  let slot: { startMs: number; endMs: number } | null = null;
+  try {
+    const s = checkOrderTiming(ctx.hours, r.slot, Date.now());
+    slot = s ? { startMs: s.startMs, endMs: s.endMs } : null;
+  } catch (e) {
+    orderErr(e);
+  }
 
   // API hold: online payment is simulated; the live flow will confirm via the gateway webhook.
   let providerRef: string | null = null;
@@ -152,32 +239,28 @@ export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
     providerRef = `MOCK-${randomId(8)}`;
   }
 
-  const storeRef = db.collection(COL.stores).doc(svc.store.storeId);
   const orderRef = db.collection(COL.orders).doc();
   const otp = newDeliveryOtp();
   const otpHash = await hashDeliveryOtp(orderRef.id, otp);
+  const svc = ctx.svc;
+  const addr = ctx.addr;
 
-  let out: { grand: number; storeId: string; vendorId: string };
+  let out: { grand: number; payable: number; storeId: string; vendorId: string; couponCode: string | null };
   try {
     out = await db.runTransaction(async (tx) => {
       const nowMs = Date.now();
-      const store = await tx.get(storeRef);
-      const u = await tx.get(userRef);
-      const balance = Number(u.get('walletBalance') ?? 0);
-      const productIds = [...new Set(items.map((i) => i.productId))];
-      const snap = await saleSnapshot(tx, store, productIds, nowMs);
-      const name = (u.get('displayName') as string | null) ?? null;
-      const base = { channel: 'ONLINE' as const, items, payment: { method, status: 'PENDING' as const, providerRef }, buyer: { name, address: `${addr.line1}, ${addr.city} ${addr.pincode}`, placeOfSupplyStateCode: addr.stateCode }, customerUid: c.uid, actorUid: c.uid };
-      const pre = planSale(base, snap);
-      const charges: SaleCharge[] = deliveryCharge(pre.computation.totals.grandTotal, svc.fees!);
-      const plan = planSale({ ...base, charges }, snap);
+      const { pr, store, snap, balance, couponRef, useRef, displayName } = await priceInTx(tx, c, r, ctx, r.couponCode);
+      const plan = pr.plan;
       const grand = plan.computation.totals.grandTotal;
-      checkOnlinePayment(method, pre.computation.totals.grandTotal, grand, balance);
 
       for (const b of plan.batchWrites) tx.update(invRef(store.id, b.productId).collection(COL.batches).doc(b.batchId), { qty: b.qty });
       for (const w of plan.inventoryWrites) tx.update(invRef(store.id, w.productId), { onHand: w.onHand, lowStock: w.lowStock, nearestExpiry: msToTs(w.nearestExpiryMs), nextBatchNumber: w.nextBatchNumber, updatedAt: FieldValue.serverTimestamp() });
       for (const l of plan.ledger) tx.create(db.collection(COL.stockLedger).doc(), { storeId: store.id, vendorId: snap.store.vendorId, productId: l.productId, batchId: l.batchId, movement: l.movement, qtyDelta: l.qtyDelta, balanceAfter: l.balanceAfter, refType: 'ORDER', refId: orderRef.id, reason: null, byUid: c.uid, at: FieldValue.serverTimestamp() });
-      if (method === 'WALLET') walletWrite(tx, c.uid, balance, -grand, 'ORDER_DEBIT', orderRef.id, `Order ${orderRef.id}`);
+      if (method === 'WALLET') walletWrite(tx, c.uid, balance, -pr.payable, 'ORDER_DEBIT', orderRef.id, `Order ${orderRef.id}`);
+      if (pr.couponCode && couponRef && useRef) {
+        tx.update(couponRef, { usedCount: FieldValue.increment(1) });
+        tx.set(useRef, { vendorId: snap.store.vendorId, code: pr.couponCode, uid: c.uid, count: FieldValue.increment(1), lastOrderId: orderRef.id, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      }
       const t = plan.computation.totals;
       tx.create(orderRef, {
         orderId: orderRef.id,
@@ -186,19 +269,26 @@ export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
         vendorId: snap.store.vendorId,
         customerUid: c.uid,
         customerPhone: (req.auth?.token.phone_number as string | undefined) ?? null,
-        customerName: name,
+        customerName: displayName,
         guestUid: null,
         lines: plan.lines,
-        charges: charges.map((x) => ({ code: x.code, name: x.name, amount: x.amount })),
+        charges: pr.charges.map((x) => ({ code: x.code, name: x.name, amount: x.amount })),
         computationJson: JSON.stringify(plan.computation),
         sellerSnapshot: plan.sellerSnapshot,
         buyer: plan.buyer,
         totals: { taxable: t.taxable, cgst: t.cgst, sgst: t.sgst, igst: t.igst, cess: t.cess, roundOff: t.roundOff, grandTotal: t.grandTotal, totalTax: t.totalTax },
         payment: { method, status: method === 'COD' ? 'PENDING' : 'PAID', providerRef },
+        couponCode: pr.couponCode,
+        couponDiscount: pr.couponDiscount,
+        saleSavings: pr.saleSavings,
+        tip: pr.tip,
+        payable: pr.payable,
+        slot,
+        rating: null,
         status: 'PLACED',
         statusHistory: [{ status: 'PLACED', at: nowMs, by: c.uid }],
         deliveryAddress: addr,
-        etaMinutes: svc.etaMinutes,
+        etaMinutes: slot ? null : svc.etaMinutes,
         riderUid: null,
         deliveryOtpHash: otpHash,
         invoiceId: null,
@@ -208,13 +298,13 @@ export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
         updatedAt: FieldValue.serverTimestamp(),
       });
       tx.create(db.collection(COL.orderSecrets).doc(orderRef.id), { customerUid: c.uid, deliveryOtp: otp, createdAt: FieldValue.serverTimestamp() });
-      return { grand, storeId: store.id, vendorId: snap.store.vendorId };
+      return { grand, payable: pr.payable, storeId: store.id, vendorId: snap.store.vendorId, couponCode: pr.couponCode };
     });
   } catch (e) {
     orderErr(e);
   }
-  await writeAudit({ actorUid: c.uid, actorRole: 'customer', action: 'order.place', target: { collection: COL.orders, id: orderRef.id }, after: { total: out.grand, method, storeId: out.storeId } });
-  return { orderId: orderRef.id, grandTotal: out.grand, etaMinutes: svc.etaMinutes };
+  await writeAudit({ actorUid: c.uid, actorRole: 'customer', action: 'order.place', target: { collection: COL.orders, id: orderRef.id }, after: { total: out.grand, payable: out.payable, method, storeId: out.storeId, coupon: out.couponCode, slot } });
+  return { orderId: orderRef.id, grandTotal: out.grand, etaMinutes: slot ? null : svc.etaMinutes };
 });
 
 /* ------------------------------------------------------------------ */
@@ -247,7 +337,7 @@ async function cancelInTx(tx: Transaction, order: DocumentSnapshot, status: 'CAN
   for (const l of r.ledger) tx.create(db.collection(COL.stockLedger).doc(), { storeId, vendorId, productId: l.productId, batchId: l.batchId, movement: l.movement, qtyDelta: l.qtyDelta, balanceAfter: l.balanceAfter, refType: 'ORDER', refId: order.id, reason, byUid, at: FieldValue.serverTimestamp() });
 
   const payment = order.get('payment') as { method: string; status: string; providerRef: string | null };
-  const grand = Number((order.get('totals') as { grandTotal: number }).grandTotal);
+  const grand = Number((order.get('totals') as { grandTotal: number }).grandTotal) + Number(order.get('tip') ?? 0);
   const refund = refundOnCancel(payment as never, grand);
   if (refund > 0) walletWrite(tx, userRef.id, Number(user.get('walletBalance') ?? 0), refund, 'REFUND', order.id, `Refund for ${order.id}`);
   tx.update(order.ref, {
@@ -345,7 +435,7 @@ export const advanceOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, asy
         if (pay.method === 'COD') patch['payment.status'] = 'PAID';
         tx.delete(db.collection(COL.orderSecrets).doc(orderId));
         if (riderSnap?.exists) {
-          const plan = planRiderDelivered(riderState(riderSnap), { orderId, paymentMethod: pay.method, paymentStatus: pay.status, grandTotal: Number((order.get('totals') as { grandTotal: number }).grandTotal) });
+          const plan = planRiderDelivered(riderState(riderSnap), { orderId, paymentMethod: pay.method, paymentStatus: pay.status, grandTotal: Number((order.get('totals') as { grandTotal: number }).grandTotal), tip: Number(order.get('tip') ?? 0) });
           tx.update(riderSnap.ref, { activeOrderIds: plan.activeOrderIds, codCashInHand: plan.codCashInHand, earningsBalance: FieldValue.increment(plan.earning) });
           if (plan.cashCollected > 0) tx.create(db.collection(COL.riderCash).doc(), { riderUid, vendorId, storeId, kind: 'COLLECT', amount: plan.cashCollected, balanceAfter: plan.codCashInHand, orderId, confirmedBy: null, at: FieldValue.serverTimestamp() });
         }

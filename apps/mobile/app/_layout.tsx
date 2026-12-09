@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DataProvider } from '@/lib/data';
 import { ShopProvider } from '@/lib/shop';
 import { RecaptchaHost } from '@/lib/live';
+import { SessionGuard, touchedNow } from '@/lib/engage';
 
 export default function RootLayout() {
   return (
@@ -21,6 +22,7 @@ export default function RootLayout() {
         }
       >
         <ShopProvider>
+          <View style={{ flex: 1 }} onTouchStart={touchedNow}>
           <Stack screenOptions={{ headerTintColor: '#a3122b', headerStyle: { backgroundColor: '#fbf6ee' }, contentStyle: { backgroundColor: '#fbf6ee' } }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
@@ -33,7 +35,11 @@ export default function RootLayout() {
             <Stack.Screen name="compliance" options={{ headerShown: false }} />
             <Stack.Screen name="admin" options={{ headerShown: false }} />
             <Stack.Screen name="pick/[id]" options={{ title: 'Pick order' }} />
+            <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+            <Stack.Screen name="offers" options={{ title: 'Offers & festivals' }} />
           </Stack>
+          </View>
+          <SessionGuard />
           <RecaptchaHost />
         </ShopProvider>
       </DataProvider>

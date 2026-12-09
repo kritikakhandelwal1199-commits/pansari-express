@@ -21,6 +21,7 @@ Expo + Firebase + Cloudflare; 6 roles; API-hold mode with mock adapters; 4 phase
 | 4c | Rider payouts (owner records UPI/bank/cash payout → earnings down), proof-of-delivery photo (rider, viewable by customer + store), live rider tracking (rider app pings every 30 s while carrying; customer/store see distance + ETA + mini map; demo estimates position along the route), hygiene checklists (daily / cool storage °C / pest / expiry sweep; staff submit, compliance reviews, "no check today" list) — web + phone | DONE |
 | 4b | Native phone screens for every role (owner, staff picker with camera scan, rider, compliance, admin) | DONE (demo mode) |
 | 5 | Khata/udhaar (khata_accounts + khata_entries, POS "Khata" payment inside commitSale's transaction, limit check, payments, WhatsApp reminder via wa.me link, customer sees own khata by phone), owner dashboard (7-day sales, month vs last month, best sellers, khata due; phone "Today" tab), GSTR-1 JSON export (offline-tool shape), buy-again (web + phone), WhatsApp order-update links; security: PAYMENTS_MODE=off on live (COD only, no free top-ups; clients hide UPI/card via `onlinePayments`), owner phone out of repo, CodeQL + gitleaks + Dependabot | DONE (Dec 2026) |
+| 6 | Zepto/Blinkit round: festival banners + once-a-day popup (owner one-tap themes, on/off switch, auto-hide after end date), festival sale prices (percent off products/category, struck-through on shop, billed on GST invoice), coupons (flat/%/free delivery, min order, first order, per-user + total limits, hidden codes), cart quote from the server (quoteOrder), rider tips (not on invoice, go to rider earnings; COD cash includes tip), store hours + 1-hour delivery slots, ratings (order + rider, tags) with owner Ratings page, notifications (bell inbox on every app + FCM push to phones/browsers), devices (sign out one / everywhere), login history for the owner, staff idle sign-out (30 min), OTP resend timer + limits, Hinglish search (kaju=cashew…) | DONE (Dec 2026, web + phone) |
 | 4 | `/admin` (people & roles by phone, zones editor + SVG map + address check, GST/HSN master that re-rates products, listing review, audit log), `/staff` picker app (bin-sorted pick list with FEFO batch numbers, barcode/camera tick, rider assign, receive stock, shelf count), `/rider` app (KYC upload, shift, collect → start → deliver with code, COD cash + earnings), `/compliance` (KYC review, listing review, batch/whole-product recalls, audit); seller `/seller/riders` (receive COD cash) + `/seller/kyc` | DONE (web, phone-first) |
 
 ## Layout
@@ -140,11 +141,23 @@ deploy.ps1/.cmd     Windows full deploy (Blaze): Firebase project, secrets, work
 - HSN master edits re-rate products by most specific match (8→6→4 digits); frozen online orders keep
   their computation. Zones/HSN written by callables; the audit triggers skip service-account writes.
 
+- Phase 6: shared ops/promo.ts (banners, dailyPopup/markPopupSeen by IST day, sales, coupons, allocateDiscount),
+  ops/delivery.ts (store hours, deliverySlots, checkOrderTiming — hours enforced only once the owner sets them),
+  ops/feedback.ts (tips TIP_MAX ₹200, ratings), ops/notify.ts (message texts; no delivery code in push), ops/session.ts
+  (OTP limits, device labels, idle sign-out), ops/search.ts (Hinglish synonyms), orders/checkout.ts priceOnlineOrder =
+  the ONE pricing path (demo + placeOrder + quoteOrder). planSale takes priceOverrides (sale) + lineDiscounts (coupon,
+  invoice discount). Functions in src/ops/phase6.ts (savePromo, setPromoActive, deletePromo, setStoreHours, rateOrder,
+  registerDevice, signOutDevice, onOrderNotify/onKycNotify triggers + FCM). Collections banners, sales, coupons
+  (id vendorId_CODE), coupon_uses, ratings, notifications (expireAt for TTL), users/{uid}/devices, push_tokens.
+  Login audit = audit_logs action auth.login with vendorId (owner can read). Web push needs NEXT_PUBLIC_FCM_VAPID_KEY
+  (FCM_VAPID_KEY in ~/.pansari-<project>.env); Android push needs the GOOGLE_SERVICES_JSON repo secret (live APK);
+  iOS push needs a paid Apple developer account (not available with a free Apple ID).
+
 ## Run / verify
 ```bash
 npm ci
 npm run build -w @pansari/shared && npm run build -w @pansari/adapters
-npm test            # 114 tests (shared 66, adapters 9, worker 8, functions 7, web flows 24)
+npm test            # 145 tests (shared 89, adapters 9, worker 8, functions 7, web flows 32)
 npm run typecheck
 npm run dev -w @pansari/web     # NEXT_PUBLIC_DATA_MODE=demo by default; OTP 123456
 npm run test:rules              # needs Java; emulator download may be blocked in sandboxes

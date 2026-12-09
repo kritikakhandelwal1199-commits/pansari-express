@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ChevronDown, MapPin, MessageCircleQuestion, Package, ShoppingBag, User } from 'lucide-react';
 import { ChatWidget } from '@/components/ChatWidget';
 import { ShopNav, ShopProvider, deliveryText, useShop } from '@/components/shop';
+import { NotificationBell } from '@/components/engage';
 import { cn } from '@/lib/utils';
 
 function Header() {
@@ -24,13 +25,17 @@ function Header() {
             </span>
           </span>
         </button>
-        <button onClick={() => window.dispatchEvent(new Event('px-help-toggle'))} className="grid size-10 shrink-0 place-items-center rounded-xl bg-kum text-kum-ink sm:hidden" aria-label="Help">
-          <MessageCircleQuestion className="size-5" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+          <NotificationBell />
+          <button onClick={() => window.dispatchEvent(new Event('px-help-toggle'))} className="grid size-10 shrink-0 place-items-center rounded-xl bg-kum text-kum-ink" aria-label="Help">
+            <MessageCircleQuestion className="size-5" />
+          </button>
+        </div>
         <Link href="/" className="hidden font-brand text-2xl text-kum md:block">
           Pansari Express
         </Link>
         <nav className="hidden items-center gap-1 sm:flex" aria-label="Account">
+          <NotificationBell />
           <Link href="/shop/orders" className="flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold hover:bg-surface-2">
             <Package className="size-4" /> Orders
           </Link>

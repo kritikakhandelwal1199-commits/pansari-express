@@ -97,7 +97,7 @@ export default function RiderHome() {
     setErr(null);
     try {
       const res = await data.advanceOrder(o.orderId, to, extra);
-      toast({ tone: 'good', text: to === 'HANDED_TO_RIDER' ? `Collected · bill ${res.invoiceNo ?? ''}` : to === 'OUT_FOR_DELIVERY' ? 'Trip started — customer can see you are on the way' : cashDue(o) ? `Delivered · keep ${rs(o.grandTotal)} cash safe` : 'Delivered' });
+      toast({ tone: 'good', text: to === 'HANDED_TO_RIDER' ? `Collected · bill ${res.invoiceNo ?? ''}` : to === 'OUT_FOR_DELIVERY' ? 'Trip started — customer can see you are on the way' : cashDue(o) ? `Delivered · keep ${rs(o.payable ?? o.grandTotal)} cash safe` : 'Delivered' });
       setDeliver(null);
       setOtp('');
       orders.reload();
@@ -187,12 +187,12 @@ export default function RiderHome() {
               <div className="text-right">
                 {cashDue(o) ? (
                   <>
-                    <div className="num text-xl font-extrabold text-warn">{rs(o.grandTotal)}</div>
-                    <div className="text-[12px] font-bold text-warn">Collect cash</div>
+                    <div className="num text-xl font-extrabold text-warn">{rs(o.payable ?? o.grandTotal)}</div>
+                    <div className="text-[12px] font-bold text-warn">Collect cash{o.tip ? ` (incl. ${rs(o.tip)} tip for you)` : ''}</div>
                   </>
                 ) : (
                   <>
-                    <div className="num text-lg font-bold">{rs(o.grandTotal)}</div>
+                    <div className="num text-lg font-bold">{rs(o.payable ?? o.grandTotal)}</div>
                     <div className="text-[12px] text-muted">{PAYMENT_LABEL[o.payment.method]} · paid</div>
                   </>
                 )}
@@ -253,7 +253,7 @@ export default function RiderHome() {
                 <span className="num">
                   #{o.orderId} · {fmtTime(o.statusHistory.at(-1)?.at ?? o.placedMs)}
                 </span>
-                <span className="num font-bold">{o.payment.method === 'COD' ? `${rs(o.grandTotal)} cash` : 'paid online'}</span>
+                <span className="num font-bold">{o.payment.method === 'COD' ? `${rs(o.payable ?? o.grandTotal)} cash` : 'paid online'}</span>
               </div>
               <PodButton o={o} />
             </div>
@@ -265,7 +265,7 @@ export default function RiderHome() {
         <DialogContent title="Hand over the order" description="Ask the customer for the 4-digit code on their order page. Never deliver without it.">
           {deliver && cashDue(deliver) ? (
             <p className="flex items-center gap-2 rounded-xl bg-haldi/25 p-3 text-[15px] font-bold">
-              <Banknote className="size-5" /> Collect {rs(deliver.grandTotal)} in cash first
+              <Banknote className="size-5" /> Collect {rs(deliver.payable ?? deliver.grandTotal)} in cash first
             </p>
           ) : null}
           <Field label="Delivery code">

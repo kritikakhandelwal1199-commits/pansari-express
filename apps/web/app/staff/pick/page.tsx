@@ -168,9 +168,15 @@ function PickInner() {
       </ul>
 
       <RiderPicker order={order} storeId={storeId} onDone={task.reload} />
-      <Button size="lg" variant="leaf" disabled={!all || busy || order.status !== 'PICKING'} onClick={packed}>
-        <PackageCheck className="size-5" /> {all ? 'Bag sealed — mark packed' : `Tick all ${lines.length} items to finish`}
-      </Button>
+      {order.status === 'ACCEPTED' || order.status === 'PICKING' ? (
+        <Button size="lg" variant="leaf" disabled={!all || busy || order.status !== 'PICKING'} onClick={packed}>
+          <PackageCheck className="size-5" /> {all ? 'Bag sealed — mark packed' : `Tick all ${lines.length} items to finish`}
+        </Button>
+      ) : (
+        <p className="rounded-2xl bg-leaf/10 p-3 text-center font-bold text-leaf">
+          <PackageCheck className="mr-1 inline size-5" /> This order is {st.label.toLowerCase()} — nothing left to pick.
+        </p>
+      )}
 
       <Dialog open={!!missing} onOpenChange={(v) => !v && setMissing(null)}>
         <DialogContent title="Item not on the shelf" description="If you cannot find it, cancel the order so the customer is told and refunded. Stock goes back to the batches and a stock count is worth doing for this item.">

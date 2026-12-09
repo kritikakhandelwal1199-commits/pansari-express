@@ -7,6 +7,8 @@ import { errMsg, useData, useResource } from '@/lib/data';
 import { ORDER_STATUS, PAYMENT_LABEL } from '@/lib/labels';
 import { useShop } from '@/lib/shop';
 import { PodPhoto, RiderTracker } from '@/components/ops';
+import { RatingBox } from '@/lib/engage';
+import { slotText } from '@pansari/shared';
 
 export default function OrderScreen() {
   const { id, new: isNew } = useLocalSearchParams<{ id: string; new?: string }>();
@@ -120,12 +122,26 @@ export default function OrderScreen() {
             <Text className="text-ink">{rs(c.amount)}</Text>
           </View>
         ))}
+        {o.couponCode && o.couponDiscount ? (
+          <View className="flex-row justify-between">
+            <Text className="text-leaf">Coupon {o.couponCode}</Text>
+            <Text className="text-leaf">−{rs(o.couponDiscount)}</Text>
+          </View>
+        ) : null}
+        {o.tip ? (
+          <View className="flex-row justify-between">
+            <Text className="text-ink">Rider tip</Text>
+            <Text className="text-ink">{rs(o.tip)}</Text>
+          </View>
+        ) : null}
         <View className="mt-1 flex-row justify-between border-t border-line pt-2">
           <Text className="font-extrabold text-ink">Total · {PAYMENT_LABEL[o.payment.method]}</Text>
-          <Text className="font-extrabold text-ink">{rs(o.grandTotal)}</Text>
+          <Text className="font-extrabold text-ink">{rs(o.payable ?? o.grandTotal)}</Text>
         </View>
         <Text className="text-xs text-muted">Includes GST {rs(o.totalTax)}</Text>
+        {o.slot ? <Text className="text-[13px] font-semibold text-warn">Delivery slot: {slotText(o.slot, Date.now())}</Text> : null}
       </Card>
+      <RatingBox order={o} onDone={order.reload} />
     </ScrollView>
   );
 }

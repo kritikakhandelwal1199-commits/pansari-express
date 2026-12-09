@@ -249,3 +249,68 @@ describe('Phase 5 · khata (udhaar)', () => {
     await assertFails(setDoc(doc(ctx.superAdmin(), 'khata_accounts/V1_1111111111'), { vendorId: 'V1', balance: 0 }));
   });
 });
+
+describe('Phase 6 · offers, ratings, notifications, devices', () => {
+  const compliance = () => env.authenticatedContext('comp1', { firebase: { sign_in_provider: 'phone' }, role: 'compliance' }).firestore();
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'banners/b1'), { vendorId: 'V1', active: true, title: 'Diwali', placement: 'HOME' });
+      await setDoc(doc(db, 'banners/b2'), { vendorId: 'V1', active: false, title: 'Old', placement: 'HOME' });
+      await setDoc(doc(db, 'sales/s1'), { vendorId: 'V1', active: true, percentOff: 10 });
+      await setDoc(doc(db, 'coupons/V1_FREEDEL'), { vendorId: 'V1', code: 'FREEDEL', active: true, visible: true });
+      await setDoc(doc(db, 'coupons/V1_SECRET'), { vendorId: 'V1', code: 'SECRET', active: true, visible: false });
+      await setDoc(doc(db, 'ratings/o1'), { vendorId: 'V1', storeId: 'S1', customerUid: 'cust1', stars: 5, atMs: 1 });
+      await setDoc(doc(db, 'notifications/n1'), { audience: 'USER', uid: 'cust1', vendorId: null, storeId: null, role: null, title: 'Order accepted', atMs: 2 });
+      await setDoc(doc(db, 'notifications/n2'), { audience: 'STORE', uid: null, vendorId: 'V1', storeId: 'S1', role: null, title: 'New order', atMs: 3 });
+      await setDoc(doc(db, 'notifications/n3'), { audience: 'ROLE', uid: null, vendorId: null, storeId: null, role: 'compliance', title: 'Document to check', atMs: 4 });
+      await setDoc(doc(db, 'notifications/n4'), { audience: 'VENDOR', uid: null, vendorId: 'V1', storeId: null, role: null, title: 'Holi offer', atMs: 5 });
+      await setDoc(doc(db, 'users/cust1/devices/' + 'a'.repeat(24)), { label: 'Chrome on Android', platform: 'web' });
+      await setDoc(doc(db, 'push_tokens/t1'), { token: 'secret-token', uid: 'cust1' });
+      await setDoc(doc(db, 'audit_logs/l1'), { action: 'auth.login', vendorId: 'V1', actorUid: 'staff1', at: Timestamp.now() });
+      await setDoc(doc(db, 'audit_logs/l2'), { action: 'role.set', actorUid: 'admin1', at: Timestamp.now() });
+    });
+  });
+  it('shoppers see live banners, sales and visible codes; never hidden codes or switched-off banners', async () => {
+    await assertSucceeds(getDocs(query(collection(ctx.public(), 'banners'), where('vendorId', '==', 'V1'), where('active', '==', true))));
+    await assertSucceeds(getDocs(query(collection(ctx.public(), 'sales'), where('vendorId', '==', 'V1'), where('active', '==', true))));
+    await assertSucceeds(getDocs(query(collection(ctx.customer(), 'coupons'), where('vendorId', '==', 'V1'), where('active', '==', true), where('visible', '==', true))));
+    await assertFails(getDoc(doc(ctx.customer(), 'coupons/V1_SECRET')));
+    await assertFails(getDoc(doc(ctx.public(), 'banners/b2')));
+    await assertSucceeds(getDocs(query(collection(ctx.seller(), 'banners'), where('vendorId', '==', 'V1'))));
+    await assertFails(getDocs(query(collection(ctx.seller('V2'), 'banners'), where('vendorId', '==', 'V1'))));
+  });
+  it('nobody writes offers, ratings or notifications from a client', async () => {
+    await assertFails(setDoc(doc(ctx.seller(), 'banners/b3'), { vendorId: 'V1', active: true }));
+    await assertFails(updateDoc(doc(ctx.seller(), 'coupons/V1_FREEDEL'), { usedCount: 0 }));
+    await assertFails(setDoc(doc(ctx.customer(), 'ratings/o2'), { vendorId: 'V1', storeId: 'S1', stars: 1 }));
+    await assertFails(setDoc(doc(ctx.customer(), 'notifications/n9'), { audience: 'USER', uid: 'cust1' }));
+    await assertFails(setDoc(doc(ctx.customer(), 'users/cust1/devices/' + 'b'.repeat(24)), { label: 'x' }));
+  });
+  it('each person reads only their own bell', async () => {
+    await assertSucceeds(getDocs(query(collection(ctx.customer(), 'notifications'), where('uid', '==', 'cust1'))));
+    await assertFails(getDocs(query(collection(ctx.customer('cust2'), 'notifications'), where('uid', '==', 'cust1'))));
+    await assertSucceeds(getDocs(query(collection(ctx.seller(), 'notifications'), where('audience', '==', 'STORE'), where('vendorId', '==', 'V1'))));
+    await assertSucceeds(getDocs(query(collection(ctx.staff(['S1']), 'notifications'), where('audience', '==', 'STORE'), where('vendorId', '==', 'V1'), where('storeId', '==', 'S1'))));
+    await assertFails(getDoc(doc(ctx.staff(['S2']), 'notifications/n2')));
+    await assertSucceeds(getDocs(query(collection(compliance(), 'notifications'), where('audience', '==', 'ROLE'), where('role', '==', 'compliance'))));
+    await assertFails(getDoc(doc(ctx.rider(), 'notifications/n3')));
+    await assertSucceeds(getDocs(query(collection(ctx.customer(), 'notifications'), where('audience', '==', 'VENDOR'))));
+    await assertFails(getDoc(doc(ctx.anon(), 'notifications/n4')));
+  });
+  it('ratings: the store and the customer who wrote it', async () => {
+    await assertSucceeds(getDocs(query(collection(ctx.staff(['S1']), 'ratings'), where('vendorId', '==', 'V1'), where('storeId', '==', 'S1'))));
+    await assertFails(getDoc(doc(ctx.staff(['S2']), 'ratings/o1')));
+    await assertSucceeds(getDoc(doc(ctx.customer(), 'ratings/o1')));
+    await assertFails(getDoc(doc(ctx.customer('cust2'), 'ratings/o1')));
+  });
+  it('devices and push tokens stay private; the owner sees sign-ins but not other audit rows', async () => {
+    await assertSucceeds(getDocs(collection(ctx.customer(), 'users/cust1/devices')));
+    await assertFails(getDocs(collection(ctx.customer('cust2'), 'users/cust1/devices')));
+    await assertFails(getDoc(doc(ctx.customer(), 'push_tokens/t1')));
+    await assertFails(getDoc(doc(ctx.superAdmin(), 'push_tokens/t1')));
+    await assertSucceeds(getDocs(query(collection(ctx.seller(), 'audit_logs'), where('action', '==', 'auth.login'), where('vendorId', '==', 'V1'))));
+    await assertFails(getDoc(doc(ctx.seller(), 'audit_logs/l2')));
+    await assertFails(getDoc(doc(ctx.staff(['S1']), 'audit_logs/l1')));
+  });
+});

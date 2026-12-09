@@ -13,7 +13,7 @@ import { deliveryFee, MIN_ORDER_VALUE, roundHalfUp } from '@pansari/shared';
 import { useToast } from '@/components/common';
 import { Button, DialogContent, Dialog, Field, Input } from '@/components/ui';
 import { useData, useResource, useStaff } from '@/lib/data/provider';
-import type { Address, AppUser, CustomerProfile, DeliveryCheck, InventoryRow } from '@/lib/data/types';
+import type { Address, AppUser, CustomerProfile, DeliveryCheck, InventoryRow, ShopPromos } from '@/lib/data/types';
 import { cn, errMsg, rs } from '@/lib/utils';
 
 const CART_KEY = 'px-cart';
@@ -53,6 +53,8 @@ export interface ShopCtx {
   chooseAddress: (id: string) => void;
   choosePincode: (pin: string) => void;
   openLocation: () => void;
+  /** Live festival banners, popup, sales, offer codes and store hours for the serving store. */
+  promos: ShopPromos | null;
 }
 
 const Ctx = React.createContext<ShopCtx | null>(null);
@@ -101,6 +103,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const storeId = check?.storeId ?? stores.data?.[0]?.storeId ?? null;
   const catalogRes = useResource(() => (storeId ? data.shopCatalog(storeId) : Promise.resolve([] as InventoryRow[])), [data, storeId]);
   const catalog = catalogRes.data ?? [];
+  const promosRes = useResource(() => (storeId ? data.shopPromos(storeId) : Promise.resolve(null)), [data, storeId]);
 
   // A different store now serves this address: the cart belongs to the old store.
   React.useEffect(() => {
@@ -138,7 +141,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     .map(([id, qty]) => ({ row: byId.get(id)!, qty }))
     .filter((l) => l.row);
   const count = lines.reduce((a, l) => a + l.qty, 0);
-  const itemsTotal = lines.reduce((a, l) => a + roundHalfUp(l.row.shelfPrice * l.qty), 0);
+  const itemsTotal = lines.reduce((a, l) => a + roundHalfUp((l.row.salePrice ?? l.row.shelfPrice) * l.qty), 0);
   const fee = check?.serviceable && itemsTotal > 0 ? deliveryFee(itemsTotal, check) : 0;
 
   const value: ShopCtx = {
@@ -175,6 +178,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       write(PIN_KEY, pin);
     },
     openLocation: () => setLocOpen(true),
+    promos: promosRes.data ?? null,
   };
 
   return (

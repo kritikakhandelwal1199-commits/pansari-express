@@ -18,6 +18,7 @@ export function createClient(demoOptions?: DemoOptions): DataClient {
             projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
             storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
             appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+            messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
           },
           functionsRegion: process.env.NEXT_PUBLIC_FUNCTIONS_REGION ?? 'asia-south1',
           edgeUrl: process.env.NEXT_PUBLIC_EDGE_URL ?? 'http://127.0.0.1:8787',

@@ -42,9 +42,9 @@ import {
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 import { connectStorageEmulator, getDownloadURL, getStorage, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
-import { buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
+import { bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
-import type { Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
+import type { CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
 import { DataError } from './types';
 
 export interface FirebaseClientConfig {
@@ -129,8 +129,14 @@ function storeFrom(id: string, d: DocumentData): StoreInfo {
     acceptsWalkInQr: d.acceptsWalkInQr !== false,
     qrKeyVersion: Number(d.qrKeyVersion ?? 1),
     location: d.location ?? null,
+    hours: d.hours && Number.isInteger(d.hours.openMin) ? { openMin: d.hours.openMin, closeMin: d.hours.closeMin } : null,
   };
 }
+
+const bannerFrom = (id: string, d: DocumentData): Banner => ({ bannerId: id, vendorId: d.vendorId, storeId: d.storeId ?? null, placement: d.placement, theme: d.theme, title: d.title, subtitle: d.subtitle ?? null, ctaLabel: d.ctaLabel ?? null, target: d.target ?? null, startsMs: Number(d.startsMs), endsMs: Number(d.endsMs), active: d.active === true, sort: Number(d.sort ?? 100), createdMs: Number(d.createdMs ?? 0) });
+const saleFrom = (id: string, d: DocumentData): SaleEvent => ({ saleId: id, vendorId: d.vendorId, storeId: d.storeId ?? null, name: d.name, percentOff: Number(d.percentOff), productIds: d.productIds ?? [], category: d.category ?? null, startsMs: Number(d.startsMs), endsMs: Number(d.endsMs), active: d.active === true, createdMs: Number(d.createdMs ?? 0) });
+const couponFrom = (d: DocumentData): Coupon => ({ code: d.code, vendorId: d.vendorId, title: d.title, kind: d.kind, value: Number(d.value ?? 0), maxDiscount: Number(d.maxDiscount ?? 0), minOrder: Number(d.minOrder ?? 0), firstOrderOnly: d.firstOrderOnly === true, perUserLimit: Number(d.perUserLimit ?? 0), totalLimit: Number(d.totalLimit ?? 0), usedCount: Number(d.usedCount ?? 0), startsMs: Number(d.startsMs), endsMs: Number(d.endsMs), active: d.active === true, visible: d.visible !== false, createdMs: Number(d.createdMs ?? 0) });
+const notifFrom = (id: string, d: DocumentData): Notif => ({ notifId: id, audience: d.audience, uid: d.uid ?? null, vendorId: d.vendorId ?? null, storeId: d.storeId ?? null, role: d.role ?? null, kind: d.kind, title: d.title, body: d.body, link: d.link ?? null, atMs: Number(d.atMs ?? ms(d.at) ?? 0) });
 
 function productFrom(id: string, d: DocumentData): ProductInfo {
   return {
@@ -434,10 +440,16 @@ export class FirebaseDataClient implements DataClient {
       getDocs(query(collection(db, COL.products), where('vendorId', '==', vendorId), where('isPublished', '==', true), where('complianceStatus', '==', 'APPROVED'))),
     ]);
     const pmap = new Map(prods.docs.map((d) => [d.id, productFrom(d.id, d.data())]));
+    const sales = await this.liveSales(String(store.get('vendorId')), storeId).catch(() => [] as SaleEvent[]);
+    const now = Date.now();
     return inv.docs
       .map((d) => d.data())
       .filter((d) => pmap.has(d.productId) && d.sellingPrice > 0)
-      .map((d) => this.invRow(d, pmap.get(d.productId)!))
+      .map((d) => {
+        const row = this.invRow(d, pmap.get(d.productId)!);
+        const sale = bestSale(sales, { productId: row.productId, category: row.product.category }, storeId, now);
+        return sale ? { ...row, salePrice: shelfPrice(salePriceOf(row.sellingPrice, sale.percentOff), row.product.taxType, row.product.gstSlab), salePercent: sale.percentOff, saleName: sale.name } : row;
+      })
       .sort((a, b) => a.product.name.localeCompare(b.product.name));
   }
   async saveGuestCart(storeId: string, items: { productId: string; qty: number }[], cartId?: string): Promise<GuestCart> {
@@ -635,6 +647,14 @@ export class FirebaseDataClient implements DataClient {
       riderName: d.riderUid ? (await this.riderName(d.riderUid)) : null,
       riderPhone: null,
       hasPod: !!d.podPath,
+      listPrices: Object.fromEntries(((d.lines as PlannedLine[]) ?? []).filter((l) => l.listPrice).map((l) => [l.productId, shelfPrice(l.listPrice!, l.taxType, l.gstSlab)])),
+      couponCode: d.couponCode ?? null,
+      couponDiscount: Number(d.couponDiscount ?? 0),
+      saleSavings: Number(d.saleSavings ?? 0),
+      tip: Number(d.tip ?? 0),
+      payable: grand + Number(d.tip ?? 0),
+      slot: d.slot ?? null,
+      rating: d.rating ?? null,
     };
   }
   private riderNames = new Map<string, string | null>();
@@ -963,6 +983,134 @@ export class FirebaseDataClient implements DataClient {
       getDocs(query(collection(this.staff.db, COL.khataEntries), where('phone', '==', u.phone), orderBy('at', 'desc'), limit(30))),
     ]);
     return { accounts: acc.docs.map((d) => this.khataFrom(d)), entries: ent.docs.map((d) => this.khataEntryFrom(d)) };
+  }
+
+  /* ---------------------------------------------- Phase 6 · promotions */
+  private async liveSales(vendorId: string, storeId: string): Promise<SaleEvent[]> {
+    const now = Date.now();
+    const snap = await getDocs(query(collection(this.staff.db, COL.sales), where('vendorId', '==', vendorId), where('active', '==', true)));
+    return snap.docs.map((d) => saleFrom(d.id, d.data())).filter((x) => x.startsMs <= now && now < x.endsMs && (!x.storeId || x.storeId === storeId));
+  }
+  async shopPromos(storeId: string): Promise<ShopPromos> {
+    const db = this.staff.db;
+    const store = await getDoc(doc(db, COL.stores, storeId));
+    if (!store.exists()) throw new DataError('Store not found');
+    const vendorId = String(store.get('vendorId'));
+    const now = Date.now();
+    const [b, sales, c] = await Promise.all([
+      getDocs(query(collection(db, COL.banners), where('vendorId', '==', vendorId), where('active', '==', true))),
+      this.liveSales(vendorId, storeId),
+      getDocs(query(collection(db, COL.coupons), where('vendorId', '==', vendorId), where('active', '==', true), where('visible', '==', true))),
+    ]);
+    const banners = b.docs.map((d) => bannerFrom(d.id, d.data()));
+    return {
+      banners: liveBanners(banners, now, storeId, 'HOME'),
+      popups: liveBanners(banners, now, storeId, 'POPUP'),
+      sales,
+      coupons: c.docs.map((d) => couponFrom(d.data())).filter((x) => x.startsMs <= now && now < x.endsMs && (!x.totalLimit || x.usedCount < x.totalLimit)),
+      hours: storeFrom(store.id, store.data()).hours ?? null,
+    };
+  }
+  quoteOrder(input: PlaceOrderInput) {
+    return this.call<PlaceOrderInput, CartQuote>(this.staff, 'quoteOrder')(input);
+  }
+  async listPromos(): Promise<PromoBundle> {
+    const u = this.user();
+    const db = this.staff.db;
+    const v = u.vendorId ?? '-';
+    const [b, sl, c] = await Promise.all([
+      getDocs(query(collection(db, COL.banners), where('vendorId', '==', v))),
+      getDocs(query(collection(db, COL.sales), where('vendorId', '==', v))),
+      getDocs(query(collection(db, COL.coupons), where('vendorId', '==', v))),
+    ]);
+    const newest = <T extends { createdMs: number }>(l: T[]) => l.sort((x, y) => y.createdMs - x.createdMs);
+    return { banners: newest(b.docs.map((d) => bannerFrom(d.id, d.data()))), sales: newest(sl.docs.map((d) => saleFrom(d.id, d.data()))), coupons: newest(c.docs.map((d) => couponFrom(d.data()))) };
+  }
+  saveBanner(input: BannerInput & { notify?: boolean }) {
+    return this.call<unknown, Banner>(this.staff, 'savePromo')({ kind: 'banner', input });
+  }
+  saveSale(input: SaleEventInput) {
+    return this.call<unknown, SaleEvent>(this.staff, 'savePromo')({ kind: 'sale', input });
+  }
+  saveCoupon(input: CouponInput & { notify?: boolean }) {
+    return this.call<unknown, Coupon>(this.staff, 'savePromo')({ kind: 'coupon', input });
+  }
+  async setPromoActive(kind: PromoKind, id: string, active: boolean) {
+    await this.call(this.staff, 'setPromoActive')({ kind, id, active });
+  }
+  async deletePromo(kind: PromoKind, id: string) {
+    await this.call(this.staff, 'deletePromo')({ kind, id });
+  }
+  async setStoreHours(storeId: string, hours: StoreHours) {
+    await this.call(this.staff, 'setStoreHours')({ storeId, hours });
+  }
+
+  /* ---------------------------------------------- Phase 6 · ratings */
+  async rateOrder(input: RatingInput) {
+    await this.call(this.staff, 'rateOrder')(input);
+  }
+  async listRatings(storeId: string, max = 50): Promise<RatingRow[]> {
+    const u = this.user();
+    const snap = await getDocs(query(collection(this.staff.db, COL.ratings), where('vendorId', '==', u.vendorId ?? '-'), where('storeId', '==', storeId), orderBy('atMs', 'desc'), limit(max)));
+    return snap.docs.map((d) => ({ orderId: d.id, storeId: d.get('storeId'), riderUid: d.get('riderUid') ?? null, riderName: d.get('riderName') ?? null, stars: d.get('stars'), riderStars: d.get('riderStars') ?? null, tags: d.get('tags') ?? [], comment: d.get('comment') ?? null, customerName: d.get('customerName') ?? null, atMs: Number(d.get('atMs')) }));
+  }
+
+  /* ---------------------------------------------- Phase 6 · notifications */
+  async listNotifications(max = 50): Promise<Notif[]> {
+    const u = this.user();
+    const db = this.staff.db;
+    const base = collection(db, COL.notifications);
+    const since = Date.now() - NOTIF_KEEP_DAYS * 86_400_000;
+    const qs = [query(base, where('uid', '==', u.uid), orderBy('atMs', 'desc'), limit(max))];
+    if ((u.role === 'seller' && !(u.storeIds?.length)) || u.role === 'super_admin') {
+      if (u.vendorId) qs.push(query(base, where('audience', '==', 'STORE'), where('vendorId', '==', u.vendorId), orderBy('atMs', 'desc'), limit(max)));
+    } else if ((u.role === 'seller' || u.role === 'staff') && u.vendorId) {
+      for (const s of (u.storeIds ?? []).slice(0, 10)) qs.push(query(base, where('audience', '==', 'STORE'), where('vendorId', '==', u.vendorId), where('storeId', '==', s), orderBy('atMs', 'desc'), limit(max)));
+    }
+    if (u.role === 'compliance' || u.role === 'super_admin') qs.push(query(base, where('audience', '==', 'ROLE'), where('role', '==', u.role), orderBy('atMs', 'desc'), limit(max)));
+    if (u.role === 'customer') qs.push(query(base, where('audience', '==', 'VENDOR'), orderBy('atMs', 'desc'), limit(20)));
+    const snaps = await Promise.all(qs.map((q) => getDocs(q).catch(() => null)));
+    const seen = new Set<string>();
+    const out: Notif[] = [];
+    for (const sn of snaps) for (const d of sn?.docs ?? []) if (!seen.has(d.id)) {
+      seen.add(d.id);
+      const n = notifFrom(d.id, d.data());
+      if (n.atMs > since) out.push(n);
+    }
+    return out.sort((a, b) => b.atMs - a.atMs).slice(0, max);
+  }
+
+  /* ---------------------------------------------- Phase 6 · sessions */
+  registerDevice(input: DeviceRegistration) {
+    return this.call<DeviceRegistration, { revoked: boolean }>(this.staff, 'registerDevice')(input);
+  }
+  async listDevices(): Promise<DeviceInfo[]> {
+    const u = this.uidOrThrow();
+    const snap = await getDocs(collection(this.staff.db, COL.users, u.uid, COL.devices));
+    return snap.docs
+      .map((d) => ({ deviceId: d.id, label: d.get('label'), platform: d.get('platform'), pushToken: null, createdMs: Number(d.get('createdMs') ?? 0), lastActiveMs: Number(d.get('lastActiveMs') ?? 0), revokedMs: d.get('revokedMs') ?? null }) as DeviceInfo)
+      .filter((d) => !d.revokedMs)
+      .sort((a, b) => b.lastActiveMs - a.lastActiveMs);
+  }
+  async signOutDevice(deviceId: string) {
+    await this.call(this.staff, 'signOutDevice')({ deviceId });
+  }
+  async signOutEverywhere() {
+    await this.call(this.staff, 'signOutDevice')({ all: true });
+    await this.signOut();
+  }
+  async listLogins(max = 100): Promise<LoginRow[]> {
+    const u = this.user();
+    const base = collection(this.staff.db, COL.auditLogs);
+    const q = u.role === 'super_admin' ? query(base, where('action', '==', 'auth.login'), orderBy('at', 'desc'), limit(max)) : query(base, where('action', '==', 'auth.login'), where('vendorId', '==', u.vendorId ?? '-'), orderBy('at', 'desc'), limit(max));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      let after: { device?: string; name?: string } = {};
+      try {
+        after = JSON.parse(d.get('after') ?? '{}');
+      } catch {}
+      return { uid: d.get('actorUid'), name: after.name ?? null, role: d.get('actorRole'), device: after.device ?? 'Unknown device', atMs: ms(d.get('at')) ?? 0 };
+    });
   }
 
   /* ---------------------------------------------- support */

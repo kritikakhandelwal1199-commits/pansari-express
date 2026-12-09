@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { istDayStart, khataTotals, monthCompare, salesByDay, topItems } from '@pansari/shared';
 import { StoreSwitch, useStore } from '@/components/role';
@@ -33,6 +33,13 @@ export default function Today() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={inv.loading} onRefresh={() => (inv.reload(), stock.reload(), khata.reload())} />}>
+      <Pressable onPress={() => router.push('/offers')} className="flex-row items-center justify-between rounded-2xl bg-kum p-4">
+        <View className="flex-1">
+          <Text className="text-[16px] font-extrabold text-white">Offers & festivals</Text>
+          <Text className="text-[13px] text-white/85">Banners, once-a-day popup, sale prices, coupons — switch on or off</Text>
+        </View>
+        <Text className="text-xl font-bold text-haldi">›</Text>
+      </Pressable>
       <StoreSwitch />
       <Card className="gap-1 bg-kum">
         <Text className="text-sm font-semibold text-white/80">Sales today</Text>

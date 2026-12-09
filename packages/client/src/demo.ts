@@ -99,9 +99,43 @@ import {
   JAIPUR_MAX_DELIVERY_METERS,
   gstinCheckChar,
   HYGIENE_QUESTIONS,
+  priceOnlineOrder,
+  PromoError,
+  FeedbackError,
+  DeliveryError,
+  validateBanner,
+  validateSale,
+  validateCoupon,
+  normaliseCouponCode,
+  liveBanners,
+  checkOrderTiming,
+  DEFAULT_STORE_HOURS,
+  validateHours,
+  validateRating,
+  customerOrderNotif,
+  storeNewOrderNotif,
+  storeCancelledNotif,
+  riderAssignedNotif,
+  ratingNotif,
+  offerNotif,
+  kycUploadedNotif,
+  validDeviceId,
+  slotText,
+  NOTIF_KEEP_DAYS,
+  bestSale,
+  salePriceOf,
+  istDayStartMs,
+  istDayKey,
+  type Banner,
+  type Coupon,
+  type SaleEvent,
+  type Notif,
+  type NotifMessage,
+  type DeviceInfo,
+  type StoreHours,
 } from '@pansari/shared';
 import { LocalGeoProvider, MockGstProvider } from '@pansari/adapters';
-import type { Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
+import type { CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
 import { DataError } from './types';
 
 const KEY = 'pansari-demo-v3';
@@ -153,6 +187,13 @@ interface OrderRec {
   /** Demo: proof-of-delivery photo (small data: URL) and when it was added. */
   podDataUrl?: string | null;
   podAtMs?: number | null;
+  /* Phase 6 */
+  couponCode?: string | null;
+  couponDiscount?: number;
+  saleSavings?: number;
+  tip?: number;
+  slot?: { startMs: number; endMs: number } | null;
+  rating?: { stars: number; riderStars: number | null; tags: string[]; comment: string | null; atMs: number } | null;
 }
 interface PayoutRec extends PayoutRow {
   vendorId: string;
@@ -204,6 +245,11 @@ interface State {
   historyV1?: boolean;
   /* Phase 5 */
   khata: { accounts: KhataAccount[]; entries: KhataEntry[] };
+  /* Phase 6 */
+  promos?: { banners: Banner[]; sales: SaleEvent[]; coupons: Coupon[]; couponUses: Record<string, number> };
+  notifs?: Notif[];
+  devices?: Record<string, DeviceInfo[]>;
+  logins?: (LoginRow & { vendorId: string | null })[];
 }
 
 const ACCOUNTS: { phone: string; label: string; note: string; user: Omit<AppUser, 'uid' | 'phone' | 'isAnonymous'> }[] = [
@@ -343,6 +389,30 @@ function migrate(st: State, now = Date.now()): State {
     VENDOR_KYC_DOCS.forEach((t, i) => st.kyc.push({ id: `k-s${i}`, ownerUid: owner, ownerType: 'VENDOR', ownerName: DEMO_VENDOR.tradeName, vendorId: DEMO_VENDOR.vendorId, docType: t, fileName: `${t.toLowerCase()}.pdf`, status: t === 'CANCELLED_CHEQUE' ? 'PENDING' : 'VERIFIED', reviewNote: null, createdMs: now - 30 * day + i, reviewedMs: t === 'CANCELLED_CHEQUE' ? null : now - 29 * day, dataUrl: null }));
     st.vendorKyc[DEMO_VENDOR.vendorId] = 'UNDER_REVIEW';
   }
+  if (!st.promos) {
+    const V = DEMO_VENDOR.vendorId;
+    const d0 = istDayStartMs(istDayKey(now));
+    const b = (bannerId: string, placement: Banner['placement'], theme: Banner['theme'], title: string, subtitle: string, days: number, sort: number, target: Banner['target'], ctaLabel: string | null): Banner => ({ bannerId, vendorId: V, storeId: null, placement, theme, title, subtitle, ctaLabel, target, startsMs: d0 - day, endsMs: d0 + days * day, active: true, sort, createdMs: now - day });
+    const c = (code: string, title: string, kind: Coupon['kind'], value: number, minOrder: number, extra: Partial<Coupon> = {}): Coupon => ({ code, vendorId: V, title, kind, value, maxDiscount: 0, minOrder, firstOrderOnly: false, perUserLimit: 1, totalLimit: 0, usedCount: 0, startsMs: d0 - day, endsMs: d0 + 45 * day, active: true, visible: true, createdMs: now - day, ...extra });
+    st.promos = {
+      banners: [
+        b('bn-winter', 'HOME', 'diwali', 'Winter dry fruit week', '10% off every dry fruit — kaju, badam, kishmish', 14, 1, { kind: 'category', category: 'dry' }, 'Shop dry fruits'),
+        b('bn-sankranti', 'HOME', 'sankranti', 'Sankranti til-gud', 'Til, gud and pooja samagri for 14 January', 40, 2, { kind: 'category', category: 'pooja' }, 'Shop pooja'),
+        b('bn-shaadi', 'HOME', 'wedding', 'Shaadi season', 'Everything for the mandap, in one order', 60, 3, { kind: 'category', category: 'shaadi' }, 'See samagri'),
+        b('bn-pop', 'POPUP', 'sale', 'Free delivery today', 'Use code FREEDEL on orders above ₹199', 30, 1, { kind: 'coupon', code: 'FREEDEL' }, 'Copy code'),
+      ],
+      sales: [{ saleId: 'sl-dry', vendorId: V, storeId: null, name: 'Winter dry fruit week', percentOff: 10, productIds: [], category: 'dry', startsMs: d0 - day, endsMs: d0 + 14 * day, active: true, createdMs: now - day }],
+      coupons: [
+        c('WELCOME50', '₹50 off your first order', 'FLAT', 5000, 29_900, { firstOrderOnly: true }),
+        c('FREEDEL', 'Free delivery', 'FREE_DELIVERY', 0, 19_900, { perUserLimit: 3 }),
+        c('DRYFRUIT15', '15% off dry fruits orders', 'PERCENT', 15, 79_900, { maxDiscount: 15_000 }),
+      ],
+      couponUses: {},
+    };
+  }
+  st.notifs ??= [];
+  st.devices ??= {};
+  st.logins ??= [];
   if (!st.audit.length) st.audit.push({ id: 'au-seed', actorUid: 'system', actorRole: 'system', action: 'demo.seed', target: { collection: 'platform_config', id: 'demo' }, before: null, after: JSON.stringify({ stores: st.stores.length, products: Object.keys(st.products).length }), atMs: now });
   return st;
 }
@@ -366,7 +436,7 @@ function wrap(e: unknown): never {
   if (e instanceof DataError) throw e;
   if (e instanceof StockError) throw new DataError(e.message, e.code, { productId: e.productId, available: e.available });
   if (e instanceof GstValidationError) throw new DataError(e.message, 'GST_INVALID');
-  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError) throw new DataError(e.message, e.code);
+  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError) throw new DataError(e.message, e.code);
   if (e instanceof TokenError) throw new DataError(e.code === 'EXPIRED' ? 'This QR code has expired' : 'This QR code is not genuine', `QR_${e.code}`);
   throw e;
 }
@@ -655,6 +725,9 @@ export class DemoDataClient implements DataClient {
     try {
       this.ls?.setItem(STAFF_KEY, phone);
     } catch {}
+    this.st.logins!.unshift({ uid: user.uid, name: user.displayName, role: user.role, device: 'This browser (demo)', atMs: Date.now(), vendorId: user.vendorId ?? null });
+    if (this.st.logins!.length > 300) this.st.logins!.length = 300;
+    this.audit(user, 'auth.login', 'users', user.uid, null, { device: 'demo' });
     this.save();
     this.staffL.forEach((l) => l(user));
     return user;
@@ -875,7 +948,7 @@ export class DemoDataClient implements DataClient {
       vendor: { vendorId: DEMO_VENDOR.vendorId, legalName: DEMO_VENDOR.legalName, tradeName: DEMO_VENDOR.tradeName, gstin: DEMO_VENDOR.gstin, fssaiLicenseNo: DEMO_VENDOR.fssaiLicenseNo, stateCode: DEMO_VENDOR.stateCode, invoicePrefix: DEMO_VENDOR.invoicePrefix, registeredAddress: DEMO_VENDOR.registeredAddress },
       products: Object.fromEntries(ids.filter((p) => this.st.products[p]).map((p) => {
         const x = this.st.products[p]!;
-        return [p, { productId: p, name: x.name, hsnCode: x.hsnCode, gstSlab: x.gstSlab, cessRate: 0, taxType: x.taxType, unit: x.unit, complianceStatus: x.complianceStatus }];
+        return [p, { productId: p, name: x.name, hsnCode: x.hsnCode, gstSlab: x.gstSlab, cessRate: 0, taxType: x.taxType, unit: x.unit, complianceStatus: x.complianceStatus, category: x.category }];
       })),
       inventory: Object.fromEntries(ids.map((p) => [p, this.st.inv[inventoryDocId(store.storeId, p)]]).filter(([, r]) => r).map(([p, r]) => {
         const rec = r as InvRec;
@@ -981,7 +1054,7 @@ export class DemoDataClient implements DataClient {
       vendor: { vendorId: DEMO_VENDOR.vendorId, legalName: DEMO_VENDOR.legalName, tradeName: DEMO_VENDOR.tradeName, gstin: DEMO_VENDOR.gstin, fssaiLicenseNo: DEMO_VENDOR.fssaiLicenseNo, stateCode: DEMO_VENDOR.stateCode, invoicePrefix: DEMO_VENDOR.invoicePrefix, registeredAddress: DEMO_VENDOR.registeredAddress },
       products: Object.fromEntries(ids.filter((p) => this.st.products[p]).map((p) => {
         const x = this.st.products[p]!;
-        return [p, { productId: p, name: x.name, hsnCode: x.hsnCode, gstSlab: x.gstSlab, cessRate: 0, taxType: x.taxType, unit: x.unit, complianceStatus: x.complianceStatus }];
+        return [p, { productId: p, name: x.name, hsnCode: x.hsnCode, gstSlab: x.gstSlab, cessRate: 0, taxType: x.taxType, unit: x.unit, complianceStatus: x.complianceStatus, category: x.category }];
       })),
       inventory: Object.fromEntries(ids.map((p) => [p, this.st.inv[inventoryDocId(store.storeId, p)]] as const).filter(([, r]) => r).map(([p, r]) => [p, { productId: p, productName: this.st.products[p]?.name ?? '', sellingPrice: r!.sellingPrice, mrp: r!.mrp, onHand: 0, reorderThreshold: r!.reorderThreshold, aisleBinCode: r!.aisleBinCode, isListed: r!.isListed }])),
       batches: Object.fromEntries(ids.map((p) => [p, (this.st.batches[inventoryDocId(store.storeId, p)] ?? []).map((b) => ({ ...b }))])),
@@ -1007,8 +1080,13 @@ export class DemoDataClient implements DataClient {
     if (!s.acceptsOnline) throw new DataError('This store does not deliver');
     return Object.values(this.st.inv)
       .filter((r) => r.storeId === storeId && r.isListed && this.st.products[r.productId]?.complianceStatus === 'APPROVED' && r.sellingPrice > 0)
-      .map((r) => this.row(r))
+      .map((r) => this.withSale(this.row(r), s.vendorId))
       .sort((a, b) => a.product.name.localeCompare(b.product.name));
+  }
+  private withSale(row: InventoryRow, vendorId: string): InventoryRow {
+    const sale = bestSale((this.st.promos?.sales ?? []).filter((x) => x.vendorId === vendorId), { productId: row.productId, category: row.product.category }, row.storeId, Date.now());
+    if (!sale) return row;
+    return { ...row, salePrice: shelfPrice(salePriceOf(row.sellingPrice, sale.percentOff), row.product.taxType, row.product.gstSlab), salePercent: sale.percentOff, saleName: sale.name };
   }
   async checkDelivery(input: { pincode: string; location?: { lat: number; lng: number } | null }): Promise<DeliveryCheck> {
     const empty = { storeId: null, storeName: null, etaMinutes: null, distanceMeters: null, baseDeliveryFee: 0, freeDeliveryAbove: 0, surgeMultiplierBps: 10_000 };
@@ -1079,8 +1157,11 @@ export class DemoDataClient implements DataClient {
     if (prof.walletBalance < 0) throw new DataError('Wallet balance is not enough');
     this.st.wallet.unshift({ id: this.id('w-'), uid, kind, amount, balanceAfter: prof.walletBalance, refId, note, atMs: Date.now() });
   }
-  async placeOrder(i: PlaceOrderInput) {
-    const u = this.customer();
+  private hoursOf(storeId: string): StoreHours | null {
+    return this.store(storeId).hours ?? null;
+  }
+  /** Prices an order with the shared checkout planner (same as Cloud Functions). */
+  private async pricing(u: AppUser, i: PlaceOrderInput, couponStrict: boolean) {
     const prof = this.profile(u.uid);
     const addr = prof.addresses.find((a) => a.id === i.addressId);
     if (!addr) throw new DataError('Choose a delivery address');
@@ -1089,24 +1170,67 @@ export class DemoDataClient implements DataClient {
     if (check.storeId !== i.storeId) throw new DataError('Your address is served by another store — your cart was refreshed', 'STORE_CHANGED');
     const store = this.store(check.storeId);
     const nowMs = Date.now();
-    const req = { channel: 'ONLINE' as const, items: i.items, payment: { method: i.paymentMethod, status: 'PENDING' as const, providerRef: null }, buyer: { name: prof.displayName ?? u.displayName, address: `${addr.line1}, ${addr.city} ${addr.pincode}`, placeOfSupplyStateCode: addr.stateCode }, customerUid: u.uid, actorUid: u.uid };
-    let plan;
+    const promos = this.st.promos!;
+    const code = i.couponCode ? normaliseCouponCode(i.couponCode) : null;
+    const coupon = code ? promos.coupons.find((c) => c.code === code && c.vendorId === store.vendorId) ?? null : null;
+    const base = { channel: 'ONLINE' as const, items: i.items, payment: { method: i.paymentMethod, status: 'PENDING' as const, providerRef: null }, buyer: { name: prof.displayName ?? u.displayName, address: `${addr.line1}, ${addr.city} ${addr.pincode}`, placeOfSupplyStateCode: addr.stateCode }, customerUid: u.uid, actorUid: u.uid };
+    const ctx = {
+      base,
+      snap: this.snapshotFor(store, i.items, nowMs),
+      fees: check,
+      sales: promos.sales.filter((x) => x.vendorId === store.vendorId),
+      coupon,
+      ordersBefore: this.st.orders.filter((o) => o.customerUid === u.uid && o.status !== 'CANCELLED' && o.status !== 'REJECTED').length,
+      usesByUser: code ? promos.couponUses[`${code}_${u.uid}`] ?? 0 : 0,
+      tip: i.tip ?? 0,
+      walletBalance: prof.walletBalance,
+    };
+    let couponError: string | null = null;
     try {
-      const pre = planSale(req, this.snapshotFor(store, i.items, nowMs));
-      const charges = deliveryCharge(pre.computation.totals.grandTotal, check);
-      plan = planSale({ ...req, charges }, this.snapshotFor(store, i.items, nowMs));
-      checkOnlinePayment(i.paymentMethod, pre.computation.totals.grandTotal, plan.computation.totals.grandTotal, prof.walletBalance);
-      (req as { charges?: SaleCharge[] }).charges = charges;
+      try {
+        return { pr: priceOnlineOrder({ ...ctx, couponCode: code }), store, addr, check, couponError };
+      } catch (e) {
+        if (!(e instanceof PromoError) || couponStrict) throw e;
+        couponError = e.message;
+        return { pr: priceOnlineOrder({ ...ctx, couponCode: null }), store, addr, check, couponError };
+      }
     } catch (e) {
-      if (e instanceof OrderError) throw new DataError(e.message, e.code);
       wrap(e);
     }
+  }
+  async quoteOrder(i: PlaceOrderInput): Promise<CartQuote> {
+    const u = this.customer();
+    const { pr, store, couponError } = await this.pricing(u, { ...i, paymentMethod: i.paymentMethod ?? 'COD' }, false);
+    const t = pr.plan.computation.totals;
+    const sale: CartQuote['sale'] = {};
+    for (const l of pr.plan.lines) if (pr.saleApplied[l.productId]) sale[l.productId] = { name: pr.saleApplied[l.productId]!.name, percentOff: pr.saleApplied[l.productId]!.percentOff, unitPrice: shelfPrice(l.unitPrice, l.taxType, l.gstSlab) };
+    return { storeId: store.storeId, mrpTotal: pr.itemsTotal + pr.saleSavings, itemsTotal: pr.itemsTotal, saleSavings: pr.saleSavings, deliveryFee: pr.charges.reduce((a, c) => a + c.amount, 0), deliveryFeeBefore: pr.deliveryFeeBefore, couponCode: pr.couponCode, couponDiscount: pr.couponDiscount, freeDelivery: pr.freeDelivery, couponError, tip: pr.tip, roundOff: t.roundOff, grandTotal: t.grandTotal, payable: pr.payable, sale };
+  }
+  async placeOrder(i: PlaceOrderInput) {
+    const u = this.customer();
+    const prof = this.profile(u.uid);
+    let slot: { startMs: number; endMs: number } | null = null;
+    try {
+      const s = checkOrderTiming(this.hoursOf(i.storeId), i.slot ?? null, Date.now());
+      slot = s ? { startMs: s.startMs, endMs: s.endMs } : null;
+    } catch (e) {
+      wrap(e);
+    }
+    const { pr, store, addr, check } = await this.pricing(u, i, true);
+    const plan = pr.plan;
+    const nowMs = Date.now();
     const grand = plan.computation.totals.grandTotal;
     if ((i.paymentMethod === 'UPI_INTENT' || i.paymentMethod === 'CARD') && i.simulateOutcome === 'fail') throw new DataError('Payment declined (test mode). Nothing was charged.', 'PAYMENT_DECLINED');
     const orderId = this.id('o-');
-    if (i.paymentMethod === 'WALLET') this.walletPost(u.uid, 'ORDER_DEBIT', -grand, orderId, `Order ${orderId}`);
+    if (i.paymentMethod === 'WALLET') this.walletPost(u.uid, 'ORDER_DEBIT', -pr.payable, orderId, `Order ${orderId}`);
     for (const w of plan.batchWrites) this.st.batches[inventoryDocId(store.storeId, w.productId)]!.find((x) => x.batchId === w.batchId)!.qty = w.qty;
     for (const l of plan.ledger) this.ledger(store.storeId, l.productId, l, 'ORDER', orderId, null, u.uid);
+    if (pr.couponCode) {
+      const promos = this.st.promos!;
+      promos.couponUses[`${pr.couponCode}_${u.uid}`] = (promos.couponUses[`${pr.couponCode}_${u.uid}`] ?? 0) + 1;
+      const c = promos.coupons.find((x) => x.code === pr.couponCode);
+      if (c) c.usedCount += 1;
+    }
     const otp = newDeliveryOtp();
     this.st.orders.unshift({
       orderId,
@@ -1115,7 +1239,7 @@ export class DemoDataClient implements DataClient {
       customerPhone: u.phone,
       customerName: prof.displayName ?? u.displayName,
       lines: plan.lines,
-      charges: (req as { charges?: SaleCharge[] }).charges ?? [],
+      charges: pr.charges,
       computation: plan.computation,
       sellerSnapshot: plan.sellerSnapshot,
       buyer: plan.buyer,
@@ -1123,16 +1247,23 @@ export class DemoDataClient implements DataClient {
       status: 'PLACED',
       statusHistory: [{ status: 'PLACED', at: nowMs, by: u.uid }],
       deliveryAddress: { ...addr },
-      etaMinutes: check.etaMinutes,
+      etaMinutes: slot ? null : check.etaMinutes,
       placedMs: nowMs,
       invoiceId: null,
       invoiceNo: null,
       cancelReason: null,
       otpHash: await hashDeliveryOtp(orderId, otp),
       otp,
+      couponCode: pr.couponCode,
+      couponDiscount: pr.couponDiscount,
+      saleSavings: pr.saleSavings,
+      tip: pr.tip,
+      slot,
+      rating: null,
     });
+    this.notify({ audience: 'STORE', storeId: store.storeId }, storeNewOrderNotif({ orderId, grandTotal: pr.payable, items: plan.lines.length, paymentLabel: i.paymentMethod === 'COD' ? 'Cash on delivery' : 'Paid', slotLabel: slot ? slotText(slot, nowMs) : null }));
     this.save();
-    return { orderId, grandTotal: grand, etaMinutes: check.etaMinutes };
+    return { orderId, grandTotal: grand, etaMinutes: slot ? null : check.etaMinutes };
   }
   private orderRow(o: OrderRec, forCustomer: boolean): OrderRow {
     const t = o.computation.totals;
@@ -1164,6 +1295,14 @@ export class DemoDataClient implements DataClient {
       riderName: o.riderUid ? this.st.riders[o.riderUid]?.name ?? null : null,
       riderPhone: o.riderUid && live ? this.st.riders[o.riderUid]?.phone ?? null : null,
       hasPod: !!o.podAtMs,
+      listPrices: Object.fromEntries(o.lines.filter((l) => l.listPrice).map((l) => [l.productId, shelfPrice(l.listPrice!, l.taxType, l.gstSlab)])),
+      couponCode: o.couponCode ?? null,
+      couponDiscount: o.couponDiscount ?? 0,
+      saleSavings: o.saleSavings ?? 0,
+      tip: o.tip ?? 0,
+      payable: t.grandTotal + (o.tip ?? 0),
+      slot: o.slot ?? null,
+      rating: o.rating ?? null,
     };
   }
   async myOrders() {
@@ -1193,7 +1332,7 @@ export class DemoDataClient implements DataClient {
     o.cancelReason = reason;
     o.statusHistory.push({ status, at: Date.now(), by });
     this.restock(o, by);
-    const refund = refundOnCancel(o.payment, o.computation.totals.grandTotal);
+    const refund = refundOnCancel(o.payment, o.computation.totals.grandTotal + (o.tip ?? 0));
     if (refund > 0) {
       this.walletPost(o.customerUid, 'REFUND', refund, o.orderId, `Refund for ${o.orderId}`);
       o.payment.status = 'REFUNDED';
@@ -1207,6 +1346,7 @@ export class DemoDataClient implements DataClient {
     if (!customerCanCancel(o.status)) throw new DataError('The store has started packing this order, so it cannot be cancelled here. Use Help to contact the shop.', 'TOO_LATE');
     const refunded = this.closeAsCancelled(o, 'CANCELLED', reason?.trim().slice(0, 140) || 'Cancelled by customer', u.uid);
     this.releaseRider(o);
+    this.notify({ audience: 'STORE', storeId: o.storeId }, storeCancelledNotif(o.orderId));
     this.save();
     return { refunded };
   }
@@ -1260,9 +1400,10 @@ export class DemoDataClient implements DataClient {
       if (!operatorCanCancel(o.status)) throw new DataError('Too late to cancel');
       const reason = opts.reason?.trim();
       if (!reason || reason.length < 3) throw new DataError('Write a short reason for the customer');
-      this.closeAsCancelled(o, to, reason, u.uid);
+      const refunded = this.closeAsCancelled(o, to, reason, u.uid);
       this.releaseRider(o);
       this.audit(u, `order.${to.toLowerCase()}`, 'orders', o.orderId, null, { reason });
+      this.notify({ audience: 'USER', uid: o.customerUid }, customerOrderNotif(to, { orderId: o.orderId, storeName: this.store(o.storeId).name, refunded }));
       this.save();
       return { status: o.status, invoiceNo: null };
     }
@@ -1274,7 +1415,7 @@ export class DemoDataClient implements DataClient {
       if (!opts.otp || (await hashDeliveryOtp(o.orderId, opts.otp)) !== o.otpHash) throw new DataError('Wrong delivery code — ask the customer for the 4-digit code', 'BAD_OTP');
       const rider = o.riderUid ? this.st.riders[o.riderUid] : undefined;
       if (rider) {
-        const plan = planRiderDelivered(rider, { orderId: o.orderId, paymentMethod: o.payment.method, paymentStatus: o.payment.status, grandTotal: o.computation.totals.grandTotal });
+        const plan = planRiderDelivered(rider, { orderId: o.orderId, paymentMethod: o.payment.method, paymentStatus: o.payment.status, grandTotal: o.computation.totals.grandTotal, tip: o.tip ?? 0 });
         rider.activeOrderIds = plan.activeOrderIds;
         rider.earningsBalance += plan.earning;
         if (plan.cashCollected > 0) {
@@ -1299,6 +1440,8 @@ export class DemoDataClient implements DataClient {
     o.status = to;
     o.statusHistory.push({ status: to, at: Date.now(), by: u.uid });
     if (isDispatch(to) || to === 'DELIVERED') this.audit(u, `order.${to.toLowerCase()}`, 'orders', o.orderId, null, { invoiceNo: o.invoiceNo });
+    if (!(to === 'OUT_FOR_DELIVERY' && o.statusHistory.some((h) => h.status === 'HANDED_TO_RIDER')))
+      this.notify({ audience: 'USER', uid: o.customerUid }, customerOrderNotif(to, { orderId: o.orderId, storeName: this.store(o.storeId).name, slotLabel: o.slot ? slotText(o.slot, Date.now()) : null }));
     this.save();
     return { status: o.status, invoiceNo: o.invoiceNo };
   }
@@ -1334,6 +1477,21 @@ export class DemoDataClient implements DataClient {
   }
 
   /* -------------------------------------------------- Phase 4 · helpers */
+  private notify(to: { audience: 'USER'; uid: string } | { audience: 'STORE'; storeId: string } | { audience: 'ROLE'; role: string } | { audience: 'VENDOR'; vendorId: string }, m: NotifMessage | null) {
+    if (!m) return;
+    const list = (this.st.notifs ??= []);
+    list.unshift({
+      notifId: this.id('n-'),
+      ...m,
+      audience: to.audience,
+      uid: to.audience === 'USER' ? to.uid : null,
+      storeId: to.audience === 'STORE' ? to.storeId : null,
+      vendorId: to.audience === 'STORE' ? this.store(to.storeId).vendorId : to.audience === 'VENDOR' ? to.vendorId : null,
+      role: to.audience === 'ROLE' ? to.role : null,
+      atMs: Date.now(),
+    });
+    if (list.length > 400) list.length = 400;
+  }
   private audit(actor: AppUser | null, action: string, collection: string, id: string, before: unknown, after: unknown) {
     this.st.audit.unshift({ id: this.id('au-'), actorUid: actor?.uid ?? 'system', actorRole: actor?.role ?? 'system', action, target: { collection, id }, before: before == null ? null : JSON.stringify(before), after: after == null ? null : JSON.stringify(after), atMs: Date.now() });
     if (this.st.audit.length > 1000) this.st.audit.length = 1000;
@@ -1549,6 +1707,7 @@ export class DemoDataClient implements DataClient {
     // keep localStorage small: only the latest 12 files keep their content
     this.st.kyc.filter((k) => k.dataUrl).slice(12).forEach((k) => (k.dataUrl = null));
     this.rollupOwner(u.uid, ownerType, vendorId);
+    this.notify({ audience: 'ROLE', role: 'compliance' }, kycUploadedNotif({ ownerName: u.displayName, docLabel: i.docType.replace(/_/g, ' ').toLowerCase() }));
     this.save();
     return this.kycRow(rec);
   }
@@ -1587,7 +1746,7 @@ export class DemoDataClient implements DataClient {
       const r = this.st.riders[riderUid];
       if (!r || !Object.values(this.st.users).some((x) => x.uid === riderUid && x.role === 'rider')) throw new DataError('Rider not found');
       try {
-        checkAssignRider(r, { orderId: o.orderId, storeId: o.storeId, status: o.status, paymentMethod: o.payment.method, paymentStatus: o.payment.status, grandTotal: o.computation.totals.grandTotal, riderUid: prev });
+        checkAssignRider(r, { orderId: o.orderId, storeId: o.storeId, status: o.status, paymentMethod: o.payment.method, paymentStatus: o.payment.status, grandTotal: o.computation.totals.grandTotal + (o.tip ?? 0), riderUid: prev });
       } catch (e) {
         wrap(e);
       }
@@ -1596,6 +1755,7 @@ export class DemoDataClient implements DataClient {
     } else this.releaseRider(o);
     o.riderUid = riderUid;
     this.audit(u, riderUid ? 'order.assign_rider' : 'order.unassign_rider', 'orders', o.orderId, { riderUid: prev }, { riderUid });
+    if (riderUid && riderUid !== prev) this.notify({ audience: 'USER', uid: riderUid }, riderAssignedNotif({ orderId: o.orderId, storeName: this.store(o.storeId).name, cod: o.payment.method === 'COD' && o.payment.status !== 'PAID' ? o.computation.totals.grandTotal + (o.tip ?? 0) : 0 }));
     this.save();
   }
   async receiveCodCash(storeId: string, riderUid: string, amount: number) {
@@ -1916,6 +2076,214 @@ export class DemoDataClient implements DataClient {
     this.save();
     return { ticketId: t.id };
   }
+  /* -------------------------------------------------- Phase 6 · promotions */
+  async shopPromos(storeId: string): Promise<ShopPromos> {
+    const s = this.store(storeId);
+    const now = Date.now();
+    const p = this.st.promos!;
+    const mine = <T extends { vendorId: string }>(l: T[]) => l.filter((x) => x.vendorId === s.vendorId);
+    return {
+      banners: liveBanners(mine(p.banners), now, storeId, 'HOME'),
+      popups: liveBanners(mine(p.banners), now, storeId, 'POPUP'),
+      sales: mine(p.sales).filter((x) => x.active && x.startsMs <= now && now < x.endsMs && (!x.storeId || x.storeId === storeId)),
+      coupons: mine(p.coupons).filter((c) => c.visible && c.active && c.startsMs <= now && now < c.endsMs && (!c.totalLimit || c.usedCount < c.totalLimit)),
+      hours: s.hours ?? null,
+    };
+  }
+  private requireOwner() {
+    const u = this.me();
+    if (u.role !== 'seller' && u.role !== 'super_admin') throw new DataError('Only the shop owner can change offers', 'PERMISSION_DENIED');
+    return { u, vendorId: this.vendorOf(u) };
+  }
+  async listPromos(): Promise<PromoBundle> {
+    const { vendorId } = this.requireOwner();
+    const p = this.st.promos!;
+    const by = <T extends { vendorId: string; createdMs: number }>(l: T[]) => l.filter((x) => x.vendorId === vendorId).sort((a, b) => b.createdMs - a.createdMs).map((x) => ({ ...x }));
+    return { banners: by(p.banners), sales: by(p.sales), coupons: by(p.coupons) };
+  }
+  async saveBanner(i: BannerInput & { notify?: boolean }) {
+    const { u, vendorId } = this.requireOwner();
+    const p = this.st.promos!;
+    const prev = i.bannerId ? p.banners.find((b) => b.bannerId === i.bannerId && b.vendorId === vendorId) : undefined;
+    if (i.bannerId && !prev) throw new DataError('Banner not found');
+    let v;
+    try {
+      v = validateBanner(i, prev ? Math.min(Date.now(), prev.startsMs) : Date.now());
+    } catch (e) {
+      wrap(e);
+    }
+    if (v.storeId) this.store(v.storeId);
+    const b: Banner = { ...v, bannerId: prev?.bannerId ?? this.id('bn-'), vendorId, createdMs: prev?.createdMs ?? Date.now() };
+    if (prev) Object.assign(prev, b);
+    else p.banners.unshift(b);
+    this.audit(u, prev ? 'promo.banner.update' : 'promo.banner.create', 'banners', b.bannerId, null, { title: b.title, placement: b.placement });
+    if (i.notify) this.notify({ audience: 'VENDOR', vendorId }, offerNotif({ title: b.title, subtitle: b.subtitle, code: b.target?.kind === 'coupon' ? b.target.code : null }));
+    this.save();
+    return { ...b };
+  }
+  async saveSale(i: SaleEventInput) {
+    const { u, vendorId } = this.requireOwner();
+    const p = this.st.promos!;
+    const prev = i.saleId ? p.sales.find((x) => x.saleId === i.saleId && x.vendorId === vendorId) : undefined;
+    if (i.saleId && !prev) throw new DataError('Sale not found');
+    let v;
+    try {
+      v = validateSale(i, prev ? Math.min(Date.now(), prev.startsMs) : Date.now());
+    } catch (e) {
+      wrap(e);
+    }
+    for (const pid of v.productIds) if (this.st.products[pid]?.vendorId !== vendorId) throw new DataError('Pick products from your own catalogue');
+    const x: SaleEvent = { ...v, saleId: prev?.saleId ?? this.id('sl-'), vendorId, createdMs: prev?.createdMs ?? Date.now() };
+    if (prev) Object.assign(prev, x);
+    else p.sales.unshift(x);
+    this.audit(u, prev ? 'promo.sale.update' : 'promo.sale.create', 'sales', x.saleId, null, { name: x.name, percentOff: x.percentOff });
+    this.save();
+    return { ...x };
+  }
+  async saveCoupon(i: CouponInput & { notify?: boolean }) {
+    const { u, vendorId } = this.requireOwner();
+    const p = this.st.promos!;
+    let v;
+    const code = normaliseCouponCode(i.code);
+    const prev = p.coupons.find((c) => c.code === code && c.vendorId === vendorId);
+    try {
+      v = validateCoupon(i, prev ? Math.min(Date.now(), prev.startsMs) : Date.now());
+    } catch (e) {
+      wrap(e);
+    }
+    const c: Coupon = { ...v, vendorId, usedCount: prev?.usedCount ?? 0, createdMs: prev?.createdMs ?? Date.now() };
+    if (prev) Object.assign(prev, c);
+    else p.coupons.unshift(c);
+    this.audit(u, prev ? 'promo.coupon.update' : 'promo.coupon.create', 'coupons', c.code, null, { kind: c.kind, value: c.value });
+    if (i.notify) this.notify({ audience: 'VENDOR', vendorId }, offerNotif({ title: c.title, subtitle: null, code: c.code }));
+    this.save();
+    return { ...c };
+  }
+  private promoList(kind: PromoKind): { list: { vendorId: string; active: boolean }[]; key: (x: never) => string } {
+    const p = this.st.promos!;
+    if (kind === 'banner') return { list: p.banners, key: ((x: Banner) => x.bannerId) as (x: never) => string };
+    if (kind === 'sale') return { list: p.sales, key: ((x: SaleEvent) => x.saleId) as (x: never) => string };
+    return { list: p.coupons, key: ((x: Coupon) => x.code) as (x: never) => string };
+  }
+  async setPromoActive(kind: PromoKind, id: string, active: boolean) {
+    const { u, vendorId } = this.requireOwner();
+    const { list, key } = this.promoList(kind);
+    const x = list.find((y) => y.vendorId === vendorId && key(y as never) === id);
+    if (!x) throw new DataError('Not found');
+    x.active = active;
+    this.audit(u, `promo.${kind}.${active ? 'on' : 'off'}`, kind === 'banner' ? 'banners' : kind === 'sale' ? 'sales' : 'coupons', id, null, { active });
+    this.save();
+  }
+  async deletePromo(kind: PromoKind, id: string) {
+    const { u, vendorId } = this.requireOwner();
+    const { list, key } = this.promoList(kind);
+    const idx = list.findIndex((y) => y.vendorId === vendorId && key(y as never) === id);
+    if (idx < 0) throw new DataError('Not found');
+    list.splice(idx, 1);
+    this.audit(u, `promo.${kind}.delete`, kind === 'banner' ? 'banners' : kind === 'sale' ? 'sales' : 'coupons', id, null, null);
+    this.save();
+  }
+  async setStoreHours(storeId: string, hours: StoreHours) {
+    const u = this.requireOperator(storeId, true);
+    let h;
+    try {
+      h = validateHours(hours);
+    } catch (e) {
+      wrap(e);
+    }
+    const s = this.store(storeId);
+    const before = s.hours ?? null;
+    s.hours = h;
+    this.audit(u, 'store.hours', 'stores', storeId, before, h);
+    this.save();
+  }
+
+  /* -------------------------------------------------- Phase 6 · ratings */
+  async rateOrder(i: RatingInput) {
+    const u = this.customer();
+    const o = this.st.orders.find((x) => x.orderId === i.orderId);
+    if (!o || o.customerUid !== u.uid) throw new DataError('Order not found');
+    let r;
+    try {
+      r = validateRating(i, { status: o.status, rated: !!o.rating, hadRider: !!o.riderUid }, Date.now());
+    } catch (e) {
+      wrap(e);
+    }
+    o.rating = { stars: r.stars, riderStars: r.riderStars, tags: r.tags, comment: r.comment, atMs: r.atMs };
+    this.notify({ audience: 'STORE', storeId: o.storeId }, ratingNotif({ orderId: o.orderId, stars: r.stars, comment: r.comment }));
+    this.save();
+  }
+  async listRatings(storeId: string, max = 50): Promise<RatingRow[]> {
+    const u = this.me();
+    if (!this.operates(u, storeId) && u.role !== 'super_admin') throw new DataError('You do not operate this store', 'PERMISSION_DENIED');
+    return this.st.orders
+      .filter((o) => o.storeId === storeId && o.rating)
+      .sort((a, b) => b.rating!.atMs - a.rating!.atMs)
+      .slice(0, max)
+      .map((o) => ({ orderId: o.orderId, storeId: o.storeId, riderUid: o.riderUid ?? null, riderName: o.riderUid ? this.st.riders[o.riderUid]?.name ?? null : null, ...o.rating!, customerName: o.customerName }));
+  }
+
+  /* -------------------------------------------------- Phase 6 · notifications */
+  async listNotifications(max = 50): Promise<Notif[]> {
+    const u = this.me();
+    const since = Date.now() - NOTIF_KEEP_DAYS * 86_400_000;
+    const mine = (n: Notif) => {
+      if (n.audience === 'USER') return n.uid === u.uid;
+      if (n.audience === 'STORE') return !!n.storeId && (this.operates(u, n.storeId) || u.role === 'super_admin');
+      if (n.audience === 'ROLE') return n.role === u.role;
+      return u.role === 'customer' && !!n.vendorId;
+    };
+    return (this.st.notifs ?? []).filter((n) => n.atMs > since && mine(n)).slice(0, max).map((n) => ({ ...n }));
+  }
+
+  /* -------------------------------------------------- Phase 6 · sessions */
+  async registerDevice(i: DeviceRegistration) {
+    const u = this.me();
+    if (!validDeviceId(i.deviceId)) throw new DataError('Bad device id');
+    const list = ((this.st.devices ??= {})[u.uid] ??= []);
+    let d = list.find((x) => x.deviceId === i.deviceId);
+    const now = Date.now();
+    if (d?.revokedMs && !i.isLogin) {
+      this.save();
+      return { revoked: true };
+    }
+    if (!d) {
+      d = { deviceId: i.deviceId, label: i.label.slice(0, 60), platform: i.platform, pushToken: null, createdMs: now, lastActiveMs: now, revokedMs: null };
+      list.unshift(d);
+    }
+    d.label = i.label.slice(0, 60);
+    d.lastActiveMs = now;
+    d.pushToken = i.pushToken ?? d.pushToken;
+    if (i.isLogin) d.revokedMs = null;
+    if (i.isLogin && this.st.logins![0]?.uid === u.uid) this.st.logins![0]!.device = d.label;
+    this.save();
+    return { revoked: false };
+  }
+  async listDevices(): Promise<DeviceInfo[]> {
+    const u = this.me();
+    return ((this.st.devices ?? {})[u.uid] ?? []).filter((d) => !d.revokedMs).sort((a, b) => b.lastActiveMs - a.lastActiveMs).map((d) => ({ ...d }));
+  }
+  async signOutDevice(deviceId: string) {
+    const u = this.me();
+    const d = ((this.st.devices ?? {})[u.uid] ?? []).find((x) => x.deviceId === deviceId);
+    if (!d) throw new DataError('Device not found');
+    d.revokedMs = Date.now();
+    this.audit(u, 'auth.device_signed_out', 'users', u.uid, null, { device: d.label });
+    this.save();
+  }
+  async signOutEverywhere() {
+    const u = this.me();
+    for (const d of (this.st.devices ?? {})[u.uid] ?? []) d.revokedMs = Date.now();
+    this.audit(u, 'auth.signed_out_everywhere', 'users', u.uid, null, null);
+    this.save();
+    await this.signOut();
+  }
+  async listLogins(max = 100): Promise<LoginRow[]> {
+    const u = this.me();
+    if (u.role !== 'seller' && u.role !== 'super_admin') throw new DataError('Only the shop owner can see sign-ins', 'PERMISSION_DENIED');
+    return (this.st.logins ?? []).filter((l) => u.role === 'super_admin' || l.vendorId === u.vendorId).slice(0, max).map(({ vendorId: _v, ...l }) => ({ ...l }));
+  }
+
   async listSupportTickets() {
     const u = this.me();
     if (u.role === 'super_admin' || u.role === 'seller') return this.st.tickets.map((t) => ({ ...t }));

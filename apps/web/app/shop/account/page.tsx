@@ -1,4 +1,5 @@
 'use client';
+import { DevicesList } from '@/components/engage';
 import * as React from 'react';
 import Link from 'next/link';
 import { BookOpen, Loader2, LogOut, MapPin, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
@@ -172,6 +173,11 @@ export default function AccountPage() {
             </button>
           </div>
         ))}
+      </Card>
+
+      <Card className="grid gap-3">
+        <CardTitle>Signed-in devices</CardTitle>
+        <DevicesList />
       </Card>
 
       <Button variant="ghost" className="justify-self-start" onClick={() => data.signOut()}>

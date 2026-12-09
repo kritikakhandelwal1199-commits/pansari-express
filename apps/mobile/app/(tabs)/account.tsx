@@ -95,6 +95,7 @@ export default function Account() {
         ))}
         <Button variant="outline" title="Add address" onPress={() => router.push('/address')} />
       </Card>
+      <Button variant="outline" title="Notifications & signed-in devices" onPress={() => router.push('/notifications')} />
       <Button variant="ghost" title="Sign out" onPress={() => void client.signOut()} />
     </ScrollView>
   );

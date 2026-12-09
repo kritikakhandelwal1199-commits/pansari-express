@@ -401,8 +401,54 @@ service cloud.firestore {
     }
 
     match /audit_logs/{logId} {
-      allow read: if isSuper() || isCompliance();
+      // The shop owner sees who signed in to the shop's apps (auth.login rows carry vendorId).
+      allow read: if isSuper() || isCompliance()
+        || (resource.data.action == 'auth.login' && sellerOfVendor(resource.data.get('vendorId', '')));
       allow write: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // Phase 6 — festival offers, ratings, notifications, devices
+    // All written only by Cloud Functions.
+    // ---------------------------------------------------------------
+    // Live (switched-on) banners and sales are public so shoppers see them before signing in;
+    // the shop owner also sees switched-off ones.
+    match /banners/{bannerId} {
+      allow read: if resource.data.active == true || sellerOfVendor(resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    match /sales/{saleId} {
+      allow read: if resource.data.active == true || sellerOfVendor(resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    // Hidden codes (visible == false) are shared by WhatsApp / posters and are never listable.
+    match /coupons/{couponId} {
+      allow read: if (resource.data.active == true && resource.data.visible == true) || sellerOfVendor(resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    match /coupon_uses/{useId} {
+      allow read: if signedIn() && !isAnon() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /ratings/{orderId} {
+      allow read: if operatesStore(resource.data.storeId, resource.data.vendorId) || isSuper()
+        || (isCustomer() && resource.data.customerUid == request.auth.uid);
+      allow write: if false;
+    }
+    // uid is set only on USER notifications; STORE / ROLE / VENDOR rows reach everyone in that audience.
+    match /notifications/{notifId} {
+      allow read: if (signedIn() && !isAnon() && resource.data.uid == request.auth.uid)
+        || (resource.data.audience == 'STORE' && (operatesStore(resource.data.storeId, resource.data.vendorId) || isSuper()))
+        || (resource.data.audience == 'ROLE' && signedIn() && !isAnon() && resource.data.role == role())
+        || (resource.data.audience == 'VENDOR' && isCustomer());
+      allow write: if false;
+    }
+    match /users/{uid}/devices/{deviceId} {
+      allow read: if signedIn() && !isAnon() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /push_tokens/{tokenId} {
+      allow read, write: if false;
     }
 
     match /platform_config/public {

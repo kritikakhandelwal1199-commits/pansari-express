@@ -1,4 +1,5 @@
 'use client';
+import { slotText } from '@pansari/shared';
 import * as React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Bike, RefreshCw } from 'lucide-react';
@@ -67,10 +68,11 @@ export default function PickQueue() {
                     {o.lines.length} item{o.lines.length === 1 ? '' : 's'} · {units} unit{units === 1 ? '' : 's'}
                   </div>
                   <div className="num text-[13px] text-muted">#{o.orderId}</div>
+                  {o.slot ? <div className="mt-1 inline-flex rounded-lg bg-haldi/25 px-2 py-0.5 text-[12px] font-bold">Deliver {slotText(o.slot, Date.now())}</div> : null}
                 </div>
                 <div className="text-right">
-                  <div className="num font-extrabold">{rs(o.grandTotal)}</div>
-                  <div className="text-[12px] text-muted">{PAYMENT_LABEL[o.payment.method]}</div>
+                  <div className="num font-extrabold">{rs(o.payable ?? o.grandTotal)}</div>
+                  <div className="text-[12px] text-muted">{PAYMENT_LABEL[o.payment.method]}{o.tip ? ` · ${rs(o.tip)} tip` : ''}</div>
                 </div>
               </div>
               {o.riderName ? (

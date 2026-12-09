@@ -3,7 +3,8 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-na
 import { Link, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bike, ChevronDown, MapPin, MessageCircleQuestion, Search } from 'lucide-react-native';
-import { buyAgainList, CATEGORY_LABELS } from '@pansari/shared';
+import { buyAgainList, CATEGORY_LABELS, couponTerms, hoursLabel, searchItems, storeOpenAt, type Banner } from '@pansari/shared';
+import { BannerStrip, BellButton, DailyPopupModal, PriceText } from '@/lib/engage';
 import { productArt, type InventoryRow } from '@pansari/client';
 import { SvgXml } from 'react-native-svg';
 import { QtyButton } from '@/components/QtyButton';
@@ -15,7 +16,7 @@ const TILE: Record<string, string> = { preg: 'bg-[#fde7ea]', pooja: 'bg-[#fff1cc
 
 function Product({ r }: { r: InventoryRow }) {
   const art = productArt(r.productId);
-  const off = r.mrp > r.shelfPrice ? Math.round(((r.mrp - r.shelfPrice) / r.mrp) * 100) : 0;
+  const off = r.salePercent ?? (r.mrp > r.shelfPrice ? Math.round(((r.mrp - r.shelfPrice) / r.mrp) * 100) : 0);
   return (
     <View className="m-1.5 flex-1 rounded-2xl border border-line bg-surface p-2.5">
       <View className={`h-24 items-center justify-center overflow-hidden rounded-xl ${TILE[r.product.category] ?? 'bg-surface-2'}`}>
@@ -27,17 +28,14 @@ function Product({ r }: { r: InventoryRow }) {
           <Text className="text-xs font-bold text-muted">{CATEGORY_LABELS[r.product.category as keyof typeof CATEGORY_LABELS] ?? ''}</Text>
         )}
         <Text className="absolute bottom-1 left-1 rounded-md bg-white/80 px-1.5 text-xs font-bold text-ink">{r.product.netQuantity}</Text>
-        {off >= 5 ? <Text className="absolute left-1.5 top-1.5 overflow-hidden rounded-md bg-[#2f6fd6] px-1.5 text-[11px] font-extrabold text-white">{off}% OFF</Text> : null}
+        {off >= 5 ? <Text className={`absolute left-1.5 top-1.5 overflow-hidden rounded-md px-1.5 text-[11px] font-extrabold text-white ${r.salePercent ? 'bg-leaf' : 'bg-[#2f6fd6]'}`}>{off}% OFF</Text> : null}
       </View>
       <Text numberOfLines={2} className="mt-2 min-h-[36px] text-[14px] font-bold leading-snug text-ink">
         {r.product.name}
       </Text>
       <Text numberOfLines={1} className="text-xs text-muted">{r.product.nameHi ?? ' '}</Text>
       <View className="mt-2 flex-row items-end justify-between">
-        <View>
-          <Text className="text-[15px] font-extrabold text-ink">{rs(r.shelfPrice)}</Text>
-          {off ? <Text className="text-xs text-muted line-through">{rs(r.mrp)}</Text> : null}
-        </View>
+        <PriceText r={r} />
         <QtyButton row={r} />
       </View>
     </View>
@@ -62,7 +60,7 @@ function BuyAgain() {
           <View key={r.productId} className="w-36 rounded-2xl border border-line bg-surface p-2">
             <Text numberOfLines={2} className="min-h-[34px] text-[13px] font-bold text-ink">{r.product.name}</Text>
             <View className="mt-1 flex-row items-center justify-between">
-              <Text className="text-[14px] font-extrabold text-ink">{rs(r.shelfPrice)}</Text>
+              <PriceText r={r} />
               <QtyButton row={r} />
             </View>
           </View>
@@ -76,8 +74,20 @@ export default function Shop() {
   const shop = useShop();
   const [q, setQ] = React.useState('');
   const [cat, setCat] = React.useState('');
-  const list = shop.catalog.filter((r) => (!cat || r.product.category === cat) && (!q || `${r.product.name} ${r.product.nameHi ?? ''}`.toLowerCase().includes(q.toLowerCase())));
+  const list = searchItems(shop.catalog.filter((r) => !cat || r.product.category === cat), q, (r) => ({ name: r.product.name, nameHi: r.product.nameHi, brand: r.product.brand }));
   const ok = shop.check?.serviceable;
+  const promos = shop.promos;
+  const closed = promos?.hours && !storeOpenAt(promos.hours, Date.now());
+  const open = (b: Banner) => {
+    const t = b.target;
+    if (!t) return;
+    if (t.kind === 'category') setCat(t.category);
+    else if (t.kind === 'coupon') router.push({ pathname: '/cart', params: { code: t.code } });
+    else {
+      const row = shop.catalog.find((x) => x.productId === t.productId);
+      if (row) setQ(row.product.name);
+    }
+  };
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-bg">
@@ -94,6 +104,7 @@ export default function Shop() {
             </View>
           </View>
         </Pressable>
+        <BellButton />
         <Link href="/help" asChild>
           <Pressable accessibilityLabel="Help" className="h-10 w-10 items-center justify-center rounded-xl bg-kum">
             <MessageCircleQuestion color="#fff" size={20} />
@@ -110,6 +121,7 @@ export default function Shop() {
         onRefresh={shop.reloadCatalog}
         ListHeaderComponent={
           <View className="gap-3 px-1.5 pb-2">
+            {promos?.banners.length ? <BannerStrip banners={promos.banners} onOpen={open} /> : (
             <View className="flex-row items-center gap-3 rounded-3xl bg-kum p-4">
               <View className="flex-1">
                 <Text className="text-xl font-bold text-haldi">Pooja to pantry, at your door.</Text>
@@ -120,9 +132,21 @@ export default function Shop() {
                 <Text className="text-lg font-extrabold text-white">{shop.check?.etaMinutes ?? '—'} min</Text>
               </View>
             </View>
+            )}
+            {closed && promos?.hours ? <Text className="rounded-xl bg-[#fff1cc] px-3 py-2 text-[13px] font-semibold text-warn">{hoursLabel(promos.hours, Date.now())}. You can still order for a delivery slot.</Text> : null}
+            {promos?.coupons.length ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {promos.coupons.map((c) => (
+                  <Pressable key={c.code} onPress={() => router.push({ pathname: '/cart', params: { code: c.code } })} className="rounded-2xl border border-dashed border-kum bg-[#fdf2f4] px-3 py-2">
+                    <Text className="text-[13px] font-extrabold text-ink">{c.title}</Text>
+                    <Text className="text-[11px] text-muted">Code {c.code} · {couponTerms(c)}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
             <View className="h-12 flex-row items-center rounded-xl border border-line bg-surface px-3">
               <Search color="#7a6352" size={16} />
-              <TextInput value={q} onChangeText={setQ} placeholder="Search kesar, kaju, kapur…" placeholderTextColor="#b3a090" className="ml-2 flex-1 text-base text-ink" accessibilityLabel="Search products" />
+              <TextInput value={q} onChangeText={setQ} placeholder="Search kesar, kaju, almond, kapur…" placeholderTextColor="#b3a090" className="ml-2 flex-1 text-base text-ink" accessibilityLabel="Search products" />
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {[['', 'All'], ...Object.entries(CATEGORY_LABELS)].map(([k, v]) => (
@@ -138,6 +162,7 @@ export default function Shop() {
         ListEmptyComponent={shop.catalogLoading ? undefined : <Text className="py-10 text-center text-muted">No items match.</Text>}
       />
 
+      {promos ? <DailyPopupModal popups={promos.popups} storeId={shop.storeId} onOpen={open} /> : null}
       {shop.count > 0 ? (
         <Link href="/cart" asChild>
           <Pressable className="absolute bottom-3 left-3 right-3 flex-row items-center justify-between rounded-2xl bg-leaf px-4 py-3.5">

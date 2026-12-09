@@ -47,6 +47,13 @@ jobs:
         # Exported as real env vars, not a .env file: Expo prints "env: load .env" lines, which
         # break the JSON that expo-modules-autolinking reads during the Gradle build.
         run: grep -E '^[A-Z_]+=' build-env/${{ matrix.flavor }}.env >> "$GITHUB_ENV"
+      - name: Push config (live build, when the GOOGLE_SERVICES_JSON secret is set)
+        if: matrix.flavor == 'live'
+        working-directory: apps/mobile
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json; echo "push: on"; else echo "push: off (no GOOGLE_SERVICES_JSON secret)"; fi
       - name: Generate the Android project
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --no-install --clean
