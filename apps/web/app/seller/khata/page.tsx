@@ -96,7 +96,7 @@ export default function KhataPage() {
         }
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Stat tone="brand" label="To collect" value={rs(totals.totalDue)} sub={`${totals.withDue} customer${totals.withDue === 1 ? '' : 's'} owe money`} />
+        <Stat tone="brand" label="To collect" value={rs(totals.totalDue)} sub={totals.withDue === 1 ? '1 customer owes money' : `${totals.withDue} customers owe money`} />
         <Stat label="Khata customers" value={totals.customers} sub="Across all your stores" />
         <Stat label="Oldest unpaid" value={(() => {
           const ages = all.map((a) => khataAge(a, now)).filter((x): x is number => x !== null);

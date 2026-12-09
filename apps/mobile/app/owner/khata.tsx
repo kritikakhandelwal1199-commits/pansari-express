@@ -71,7 +71,7 @@ export default function Khata() {
       <Card className="gap-1 bg-kum">
         <Text className="text-sm font-semibold text-white/80">To collect</Text>
         <Text className="text-3xl font-extrabold text-white">{rs(totals.totalDue)}</Text>
-        <Text className="text-sm text-white/80">{totals.withDue} of {totals.customers} khata customers owe money</Text>
+        <Text className="text-sm text-white/80">{totals.withDue} of {totals.customers} khata customer{totals.customers === 1 ? '' : 's'} {totals.withDue === 1 ? 'owes' : 'owe'} money</Text>
       </Card>
       {msg ? <Text className="font-semibold text-leaf">{msg}</Text> : null}
       <View className="flex-row items-center gap-2">
