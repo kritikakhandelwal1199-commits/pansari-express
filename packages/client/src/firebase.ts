@@ -111,7 +111,8 @@ async function toAppUser(u: User, force = false): Promise<AppUser> {
 
 function fnError(e: unknown): never {
   const err = e as { message?: string; code?: string; details?: Record<string, unknown> };
-  throw new DataError(err.message ?? 'Request failed', (err.details?.code as string | undefined) ?? err.code, err.details);
+  const msg = (err.message ?? 'Request failed').replace(/^Firebase:\s*/, '').replace(/\s*\[\d{3}\]\s*$/, '').replace(/\s*\((auth|functions)\/[\w-]+\)\.?\s*$/, '');
+  throw new DataError(msg || 'Request failed', (err.details?.code as string | undefined) ?? err.code, err.details);
 }
 
 function storeFrom(id: string, d: DocumentData): StoreInfo {

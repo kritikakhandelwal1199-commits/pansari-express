@@ -64,4 +64,4 @@ export function useResource<T>(load: () => Promise<T>, deps: React.DependencyLis
   return { ...s, reload: () => setTick((t) => t + 1) };
 }
 
-export const errMsg = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: string }).message) : 'Something went wrong');
+export const errMsg = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: string }).message).replace(/^Firebase:\s*/, '').replace(/\s*\[\d{3}\]\s*$/, '') : 'Something went wrong');

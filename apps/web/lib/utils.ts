@@ -24,7 +24,7 @@ export function fmtTime(ms: number) {
 export const daysUntil = (ms: number | null) => (ms === null ? null : Math.ceil((ms - Date.now()) / 86_400_000));
 
 export function errMsg(e: unknown): string {
-  if (e && typeof e === 'object' && 'message' in e) return String((e as { message: string }).message).replace(/^Firebase:\s*/, '');
+  if (e && typeof e === 'object' && 'message' in e) return String((e as { message: string }).message).replace(/^Firebase:\s*/, '').replace(/\s*\[\d{3}\]\s*$/, '');
   return 'Something went wrong';
 }
 
