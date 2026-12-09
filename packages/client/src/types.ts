@@ -472,6 +472,11 @@ export interface PhotoInput {
 
 export interface DataClient {
   readonly mode: 'demo' | 'firebase';
+  /**
+   * False while no payment gateway is connected on a live project: online orders are cash on delivery
+   * (or an existing wallet balance), wallet top-up and walk-in in-app UPI are hidden. Demo is always true.
+   */
+  readonly onlinePayments: boolean;
 
   /* staff session */
   onAuthChange(cb: (u: AppUser | null) => void): () => void;

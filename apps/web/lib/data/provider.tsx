@@ -22,6 +22,7 @@ export function createClient(demoOptions?: DemoOptions): DataClient {
           functionsRegion: process.env.NEXT_PUBLIC_FUNCTIONS_REGION ?? 'asia-south1',
           edgeUrl: process.env.NEXT_PUBLIC_EDGE_URL ?? 'http://127.0.0.1:8787',
           useEmulators: process.env.NEXT_PUBLIC_USE_EMULATORS === 'true',
+          paymentsMode: process.env.NEXT_PUBLIC_PAYMENTS_MODE === 'mock' ? 'mock' : 'off',
         })
       : new DemoDataClient({ basePath: process.env.NEXT_PUBLIC_BASE_PATH || '', ...demoOptions });
   return singleton;

@@ -351,6 +351,7 @@ export interface DemoOptions {
 
 export class DemoDataClient implements DataClient {
   readonly mode = 'demo' as const;
+  readonly onlinePayments = true;
   private st: State;
   private staff: AppUser | null = null;
   private guest: AppUser | null = null;

@@ -23,7 +23,8 @@ export default function CartPage() {
   const data = useData();
   const toast = useToast();
   const router = useRouter();
-  const [method, setMethod] = React.useState<OnlinePaymentMethod>('UPI_INTENT');
+  const methods = data.onlinePayments ? METHODS : METHODS.filter((m) => m.id === 'COD' || m.id === 'WALLET');
+  const [method, setMethod] = React.useState<OnlinePaymentMethod>(data.onlinePayments ? 'UPI_INTENT' : 'COD');
   const [simulate, setSimulate] = React.useState<'success' | 'fail'>('success');
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
@@ -157,7 +158,7 @@ export default function CartPage() {
 
         <Card className="grid gap-2">
           <CardTitle className="mb-1">Pay with</CardTitle>
-          {METHODS.map((m) => {
+          {methods.map((m) => {
             const why = methodBlocked(m.id);
             return (
               <button key={m.id} disabled={!!why} onClick={() => setMethod(m.id)} className={cn('flex items-center gap-3 rounded-2xl border p-3 text-left disabled:opacity-50', method === m.id ? 'border-kum bg-kum/5' : 'border-line hover:border-haldi')}>
@@ -170,6 +171,7 @@ export default function CartPage() {
               </button>
             );
           })}
+          {!data.onlinePayments ? <p className="text-[12px] text-muted">UPI and card payment are coming soon. Pay cash to the delivery partner.</p> : null}
           {method === 'UPI_INTENT' || method === 'CARD' ? (
             <div className="rounded-xl border border-dashed border-line p-3 text-[13px]">
               <div className="font-bold">Test mode — no money moves</div>

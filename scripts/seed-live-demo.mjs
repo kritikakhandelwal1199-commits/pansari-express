@@ -13,7 +13,7 @@
  *   --remove-demo      remove ALL demo test numbers and demo roles (run before going live with real users)
  * Safe to re-run: the business flows run once (platform_config/demo_seed marks them done).
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
@@ -23,7 +23,10 @@ import { COL, DEMO_HSN, DEMO_PRODUCTS, DEMO_STORES, DEMO_VENDOR, DEMO_ZONES, der
 const PROJECT = 'pansari-express';
 const REGION = 'asia-south1';
 const BUCKET = 'pansari-express.firebasestorage.app';
-const OWNER_PHONE = '+918696131859';
+// The super admin's phone comes from the private Cloud Shell state file (written by deploy-cloudshell.sh), not the repo.
+const stateFile = `${process.env.HOME}/.pansari-${PROJECT}.env`;
+const OWNER_PHONE = process.env.OWNER_PHONE || (existsSync(stateFile) ? (readFileSync(stateFile, 'utf8').match(/^OWNER_PHONE=(.+)$/m)?.[1] ?? '') : '').trim();
+if (!/^\+91[6-9]\d{9}$/.test(OWNER_PHONE)) throw new Error('Set OWNER_PHONE=+91XXXXXXXXXX (or run deploy-cloudshell.sh once with the owner phone)');
 const CODE = '123456';
 const env = Object.fromEntries(readFileSync('apps/web/.env.production', 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const API_KEY = env.NEXT_PUBLIC_FIREBASE_API_KEY;

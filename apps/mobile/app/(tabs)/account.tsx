@@ -46,12 +46,18 @@ export default function Account() {
       <Card className="gap-3">
         <Text className="text-[16px] font-bold text-ink">Pansari wallet</Text>
         <Text className="text-3xl font-extrabold text-ink">{rs(shop.profile?.walletBalance ?? 0)}</Text>
-        <View className="flex-row gap-2">
-          {[20000, 50000, 100000].map((a) => (
-            <Button key={a} variant="outline" className="flex-1" busy={busy} title={`+ ${rs(a).replace('.00', '')}`} onPress={() => add(a)} />
-          ))}
-        </View>
-        <Text className="text-xs text-muted">Test mode: adding money simulates a UPI payment.</Text>
+        {client.onlinePayments ? (
+          <>
+            <View className="flex-row gap-2">
+              {[20000, 50000, 100000].map((a) => (
+                <Button key={a} variant="outline" className="flex-1" busy={busy} title={`+ ${rs(a).replace('.00', '')}`} onPress={() => add(a)} />
+              ))}
+            </View>
+            <Text className="text-xs text-muted">Test mode: adding money simulates a UPI payment.</Text>
+          </>
+        ) : (
+          <Text className="text-xs text-muted">Refunds land here. Adding money by UPI is coming soon.</Text>
+        )}
         <ErrorText>{err}</ErrorText>
         {txns.data?.slice(0, 6).map((t) => (
           <View key={t.id} className="flex-row justify-between border-t border-line pt-2">

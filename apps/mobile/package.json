@@ -42,5 +42,8 @@
   "devDependencies": {
     "@types/react": "~19.3",
     "typescript": "~5.9"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7"
   }
 }

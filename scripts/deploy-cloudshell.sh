@@ -2,13 +2,13 @@
 # Pansari Express - deploy from Google Cloud Shell (https://shell.cloud.google.com).
 # Cloud Shell is already signed in as you, so no login prompts. Run:
 #   git clone https://github.com/kritikakhandelwal1199-commits/pansari-express.git && cd pansari-express
-#   bash scripts/deploy-cloudshell.sh <firebase-project-id> [+91owner-phone]
+#   bash scripts/deploy-cloudshell.sh <firebase-project-id> <+91owner-phone>   (phone needed the first time only)
 # Before: the project exists, is on Blaze, and Storage has been started in the console.
 # Safe to re-run. Generated secrets live in ~/.pansari-<project>.env (keep private).
 # The Cloudflare edge worker (walk-in QR) is deployed separately; set EDGE_URL and re-run to wire it in.
 set -euo pipefail
 PROJECT="${1:?usage: deploy-cloudshell.sh <project-id> [owner-phone]}"
-PHONE="${2:-+918696131859}"
+PHONE_ARG="${2:-}"
 REGION=asia-south1
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 STATE="$HOME/.pansari-$PROJECT.env"
@@ -39,6 +39,10 @@ if [ ! -f "$STATE" ]; then
 fi
 # shellcheck disable=SC1090
 source "$STATE"
+# The super admin's phone is kept in the private state file, never in the repo.
+PHONE="${PHONE_ARG:-${OWNER_PHONE:-}}"
+[ -n "$PHONE" ] || { echo "Pass the owner phone once: bash scripts/deploy-cloudshell.sh $PROJECT +91XXXXXXXXXX"; exit 1; }
+grep -q '^OWNER_PHONE=' "$STATE" || echo "OWNER_PHONE=$PHONE" >> "$STATE"
 QR_JSON="{\"k1\":\"$QR_KEY\"}"
 if [ -z "${SECRETS_SET:-}" ]; then
   printf '%s' "$QR_JSON" | $FB functions:secrets:set QR_HMAC_KEYS --data-file - --project "$PROJECT" --force
@@ -48,7 +52,7 @@ fi
 mkdir -p functions/deploy
 cat > functions/deploy/.env <<EOF
 BOOTSTRAP_PHONE=$PHONE
-PAYMENTS_MODE=mock
+PAYMENTS_MODE=${PAYMENTS_MODE:-off}
 MOCK_IRP_KEY=$IRP_KEY
 ENFORCE_APP_CHECK=false
 EOF

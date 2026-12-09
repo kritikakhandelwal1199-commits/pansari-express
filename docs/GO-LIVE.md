@@ -23,8 +23,8 @@ To run them yourself: `npm run test:rules` (needs Java 21).
 
 ## 2. Deploy the backend and website
 
-1. Open `deploy.ps1` and check the line `[string]$OwnerPhone = '+918696131859'`.
-   **This number becomes the super admin.** Change it to your own mobile number if it isn't yours.
+1. `deploy.ps1` asks for the owner's mobile number (+91…). **That number becomes the super admin.**
+   It is kept in the private `deploy-state` file, never in the repo.
 2. Double-click **deploy.cmd** and follow the prompts (see DEPLOY.md):
    - sign in to Google (Firebase) and Cloudflare when the browser opens,
    - switch the project to the **Blaze** plan, add your card and **set a budget alert** (e.g. ₹1,000),

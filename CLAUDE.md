@@ -157,7 +157,7 @@ Mobile: `cd apps/mobile && npx tsc --noEmit && EXPO_OFFLINE=1 npx expo export --
 - `.gitignore` once had `lib/` and hid `apps/web/lib` + `functions/src/lib` — keep it `functions/lib/`.
 - Next app-router `layout.tsx`/`page.tsx` must not export extra symbols (shared bits live in components/).
 - Windows PowerShell 5.1: keep .ps1 ASCII, call interactive CLIs (firebase/wrangler login) directly.
-- LIVE since 26 Nov 2026: Firebase project `pansari-express` (Blaze, billing acct 017144-BF784E-0FDE57, UPI autopay,
+- LIVE since 26 Nov 2026: Firebase project `pansari-express` (Blaze, UPI autopay,
   ₹100 budget alert), https://pansari-express.web.app — 35 functions in asia-south1, Phone + Anonymous auth,
   SMS region = India only, Storage bucket pansari-express.firebasestorage.app (US-EAST1 no-cost tier).
   Deployed from Google Cloud Shell with scripts/deploy-cloudshell.sh (secrets in ~/.pansari-pansari-express.env there).

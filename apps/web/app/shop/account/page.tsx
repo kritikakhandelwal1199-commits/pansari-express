@@ -86,9 +86,11 @@ export default function AccountPage() {
           <CardTitle className="flex items-center gap-2">
             <Wallet className="size-5 text-kum" /> Pansari wallet
           </CardTitle>
-          <Button size="sm" onClick={() => setTopOpen(true)}>
-            <Plus className="size-4" /> Add money
-          </Button>
+          {data.onlinePayments ? (
+            <Button size="sm" onClick={() => setTopOpen(true)}>
+              <Plus className="size-4" /> Add money
+            </Button>
+          ) : null}
         </div>
         <div className="num text-3xl font-extrabold">{rs(shop.profile?.walletBalance ?? 0)}</div>
         <ul className="divide-y divide-line text-sm">

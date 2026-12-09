@@ -16,7 +16,7 @@
 #>
 param(
   [string]$ProjectId = '',
-  [string]$OwnerPhone = '+918696131859',
+  [string]$OwnerPhone = '',
   [string]$Region = 'asia-south1'
 )
 
@@ -25,6 +25,8 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 $StatePath = Join-Path $Root 'deploy-state.json'
 $Utf8 = New-Object System.Text.UTF8Encoding $false
+if (-not $OwnerPhone) { $OwnerPhone = Read-Host 'Owner mobile number for the super admin (e.g. +919876543210)' }
+if ($OwnerPhone -notmatch '^\+91[6-9][0-9]{9}$') { throw 'Enter the owner phone as +91 followed by 10 digits' }
 
 function Say($text, $color = 'Cyan') { Write-Host ''; Write-Host "==> $text" -ForegroundColor $color }
 function Pause-For($text) { Write-Host ''; Write-Host $text -ForegroundColor Yellow; [void](Read-Host 'Press Enter to continue') }
@@ -123,7 +125,7 @@ if (-not $state.firebaseSecrets) {
 New-Item -ItemType Directory -Force -Path (Join-Path $Root 'functions\deploy') | Out-Null
 Write-NoBom (Join-Path $Root 'functions\deploy\.env') @"
 BOOTSTRAP_PHONE=$OwnerPhone
-PAYMENTS_MODE=mock
+PAYMENTS_MODE=off
 MOCK_IRP_KEY=$($state.secrets.irp)
 ENFORCE_APP_CHECK=false
 "@

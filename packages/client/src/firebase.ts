@@ -52,6 +52,8 @@ export interface FirebaseClientConfig {
   functionsRegion: string;
   edgeUrl: string;
   useEmulators: boolean;
+  /** 'mock' = simulated UPI/card (emulator, pitch); 'off' (default) = cash on delivery only until a gateway is live. */
+  paymentsMode?: 'mock' | 'off';
   /**
    * Phone app: how to create Auth (React Native persistence) and how to prove the
    * OTP request comes from a person (reCAPTCHA shown in a WebView). The web app
@@ -179,6 +181,9 @@ const b64ToBlob = (b64: string) => {
 
 export class FirebaseDataClient implements DataClient {
   readonly mode = 'firebase' as const;
+  get onlinePayments() {
+    return this.cfg.paymentsMode === 'mock';
+  }
   private staff: Ctx;
   private guest: Ctx;
   private pending = new Map<string, ConfirmationResult>();

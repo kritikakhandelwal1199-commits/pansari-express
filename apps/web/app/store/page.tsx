@@ -359,10 +359,12 @@ function Shop({ store, onBill, qrExp }: { store: StoreInfo; onBill: (b: InvoiceR
                 <span className="num">{rs(comp.totals.grandTotal)}</span>
               </div>
             </div>
-            <Button size="lg" variant="haldi" disabled={busy} onClick={() => setSheet('pay')}>
-              <Smartphone className="size-5" /> Pay now with UPI
-            </Button>
-            <Button size="lg" variant="outline" disabled={busy} onClick={payAtCounter}>
+            {data.onlinePayments ? (
+              <Button size="lg" variant="haldi" disabled={busy} onClick={() => setSheet('pay')}>
+                <Smartphone className="size-5" /> Pay now with UPI
+              </Button>
+            ) : null}
+            <Button size="lg" variant={data.onlinePayments ? 'outline' : 'haldi'} disabled={busy} onClick={payAtCounter}>
               <QrCode className="size-5" /> Pay at the counter
             </Button>
             <p className="text-center text-[12px] text-muted">Prices and stock are checked again when the bill is made.</p>

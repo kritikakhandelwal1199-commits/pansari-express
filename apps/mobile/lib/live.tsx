@@ -104,6 +104,7 @@ export function createLiveClient(): FirebaseDataClient {
     functionsRegion: env.EXPO_PUBLIC_FUNCTIONS_REGION ?? 'asia-south1',
     edgeUrl: env.EXPO_PUBLIC_EDGE_URL ?? '',
     useEmulators: false,
+    paymentsMode: process.env.EXPO_PUBLIC_PAYMENTS_MODE === 'mock' ? 'mock' : 'off',
     makeAuth: (app: FirebaseApp): Auth => (getRnPersistence ? FirebaseAuth.initializeAuth(app, { persistence: getRnPersistence(AsyncStorage) }) : FirebaseAuth.getAuth(app)),
     verifier: () => verifier,
   });

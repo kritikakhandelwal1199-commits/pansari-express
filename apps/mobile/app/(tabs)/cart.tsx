@@ -17,7 +17,8 @@ const METHODS: { id: OnlinePaymentMethod; label: string; sub: string }[] = [
 export default function Cart() {
   const shop = useShop();
   const { client } = useData();
-  const [method, setMethod] = React.useState<OnlinePaymentMethod>('UPI_INTENT');
+  const methods = client.onlinePayments ? METHODS : METHODS.filter((m) => m.id === 'COD' || m.id === 'WALLET');
+  const [method, setMethod] = React.useState<OnlinePaymentMethod>(client.onlinePayments ? 'UPI_INTENT' : 'COD');
   const [fail, setFail] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
@@ -96,7 +97,7 @@ export default function Cart() {
 
       <Card className="gap-2">
         <Text className="mb-1 text-[16px] font-bold text-ink">Pay with</Text>
-        {METHODS.map((m) => {
+        {methods.map((m) => {
           const why = blocked(m.id);
           return (
             <Pressable key={m.id} disabled={!!why} onPress={() => setMethod(m.id)} className={`flex-row items-center rounded-2xl border p-3 ${method === m.id ? 'border-kum bg-[#fdf2f4]' : 'border-line'} ${why ? 'opacity-50' : ''}`}>
