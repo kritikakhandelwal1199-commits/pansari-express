@@ -1,0 +1,23 @@
+# Code scanning: looks for injection, auth and secret-handling mistakes in our TypeScript/JavaScript.
+name: CodeQL
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+  schedule: [{ cron: '30 1 * * 1' }]
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+          config: |
+            paths-ignore: [ '**/node_modules', '**/dist', 'preview/**', 'apps/web/out', 'functions/deploy', 'functions/lib' ]
+      - uses: github/codeql-action/analyze@v3
+        with: { category: /language:javascript-typescript }

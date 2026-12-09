@@ -1,0 +1,7 @@
+# Firebase web API keys are public by design (they identify the project; rules + App Check protect data).
+[extend]
+useDefault = true
+[allowlist]
+description = "Public Firebase web config and demo-only fixtures"
+regexes = ['''AIza[0-9A-Za-z_-]{35}''']
+paths = ['''package-lock\.json''', '''apps/mobile/package-lock\.json''', '''packages/shared/test/''', '''packages/client/src/productArt\.ts''']
