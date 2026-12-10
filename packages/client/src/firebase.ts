@@ -440,16 +440,10 @@ export class FirebaseDataClient implements DataClient {
       getDocs(query(collection(db, COL.products), where('vendorId', '==', vendorId), where('isPublished', '==', true), where('complianceStatus', '==', 'APPROVED'))),
     ]);
     const pmap = new Map(prods.docs.map((d) => [d.id, productFrom(d.id, d.data())]));
-    const sales = await this.liveSales(String(store.get('vendorId')), storeId).catch(() => [] as SaleEvent[]);
-    const now = Date.now();
     return inv.docs
       .map((d) => d.data())
       .filter((d) => pmap.has(d.productId) && d.sellingPrice > 0)
-      .map((d) => {
-        const row = this.invRow(d, pmap.get(d.productId)!);
-        const sale = bestSale(sales, { productId: row.productId, category: row.product.category }, storeId, now);
-        return sale ? { ...row, salePrice: shelfPrice(salePriceOf(row.sellingPrice, sale.percentOff), row.product.taxType, row.product.gstSlab), salePercent: sale.percentOff, saleName: sale.name } : row;
-      })
+      .map((d) => this.invRow(d, pmap.get(d.productId)!))
       .sort((a, b) => a.product.name.localeCompare(b.product.name));
   }
   async saveGuestCart(storeId: string, items: { productId: string; qty: number }[], cartId?: string): Promise<GuestCart> {
@@ -536,10 +530,16 @@ export class FirebaseDataClient implements DataClient {
       getDocs(query(collection(db, COL.products), where('vendorId', '==', store.get('vendorId')), where('isPublished', '==', true), where('complianceStatus', '==', 'APPROVED'))),
     ]);
     const pmap = new Map(prods.docs.map((d) => [d.id, productFrom(d.id, d.data())]));
+    const sales = await this.liveSales(String(store.get('vendorId')), storeId).catch(() => [] as SaleEvent[]);
+    const now = Date.now();
     return inv.docs
       .map((d) => d.data())
       .filter((d) => pmap.has(d.productId) && d.sellingPrice > 0)
-      .map((d) => this.invRow(d, pmap.get(d.productId)!))
+      .map((d) => {
+        const row = this.invRow(d, pmap.get(d.productId)!);
+        const sale = bestSale(sales, { productId: row.productId, category: row.product.category }, storeId, now);
+        return sale ? { ...row, salePrice: shelfPrice(salePriceOf(row.sellingPrice, sale.percentOff), row.product.taxType, row.product.gstSlab), salePercent: sale.percentOff, saleName: sale.name } : row;
+      })
       .sort((a, b) => a.product.name.localeCompare(b.product.name));
   }
   async checkDelivery(input: { pincode: string; location?: { lat: number; lng: number } | null }): Promise<DeliveryCheck> {
