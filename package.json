@@ -22,7 +22,7 @@
     "@firebase/rules-unit-testing": "^6.0.0",
     "firebase": "^13.4.0",
     "firebase-tools": "^15.39.0",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "@types/node": "^22.20.5"
   },
