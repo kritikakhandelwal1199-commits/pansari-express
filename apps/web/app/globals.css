@@ -60,6 +60,12 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   font-feature-settings: 'tnum' 1;
+  /* long order ids / codes break instead of pushing the page wider than a phone */
+  overflow-wrap: anywhere;
+}
+/* grid cells never grow past their column because of long content (phones) */
+.grid > * {
+  min-width: 0;
 }
 .num {
   font-variant-numeric: tabular-nums;

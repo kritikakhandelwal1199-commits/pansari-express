@@ -123,7 +123,7 @@ export default function RiderHome() {
   return (
     <div className="grid gap-3">
       <Card className={cn('grid gap-3', r.isOnline ? 'border-leaf/40 bg-leaf/5' : '')}>
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="text-lg font-extrabold">{r.name}</div>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -177,7 +177,7 @@ export default function RiderHome() {
         const next = riderNextStatus(o.status);
         return (
           <Card key={o.orderId} className="grid gap-3">
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3 [&>*:first-child]:min-w-0">
               <div>
                 <Badge tone={st.tone}>{st.label}</Badge>
                 <div className="num mt-1 text-[13px] text-muted">

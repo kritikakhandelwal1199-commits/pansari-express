@@ -66,7 +66,7 @@ function OrderView() {
   }
 
   return (
-    <main className="mx-auto grid max-w-2xl gap-4 px-4 pt-5">
+    <main className="mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-5">
       {isNew && !closed && o.status !== 'DELIVERED' ? (
         <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex items-center gap-3 rounded-2xl bg-leaf p-4 text-white">
           <PartyPopper className="size-7" />
@@ -79,8 +79,8 @@ function OrderView() {
 
       <Card className="grid gap-4">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="num text-[13px] text-muted">Order {o.orderId} · {fmtTime(o.placedMs)}</div>
+          <div className="min-w-0">
+            <div className="num break-all text-[13px] text-muted">Order {o.orderId} · {fmtTime(o.placedMs)}</div>
             <div className="mt-1 text-2xl font-extrabold">{closed ? st.label : o.status === 'DELIVERED' ? 'Delivered' : o.slot && ['PLACED', 'ACCEPTED', 'PICKING', 'PACKED'].includes(o.status) ? `Scheduled · ${slotText(o.slot, Date.now())}` : `Arriving in ~${o.etaMinutes ?? 10} min`}</div>
           </div>
           <Badge tone={st.tone}>{st.label}</Badge>

@@ -35,7 +35,7 @@ function ProductCard({ r }: { r: InventoryRow }) {
         )}
         <span className="absolute bottom-1.5 left-1.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] font-bold text-[#23140b]">{r.product.netQuantity}</span>
         {off >= 5 ? <span className={cn('absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold text-white', r.salePercent ? 'bg-leaf' : 'bg-[#2f6fd6]')}>{off}% OFF</span> : null}
-        {r.saleName ? <span className="absolute right-1.5 top-1.5 max-w-[60%] truncate rounded-md bg-haldi px-1.5 py-0.5 text-[10px] font-bold text-[#3a1d05]">{r.saleName}</span> : null}
+        {r.saleName ? <span className="absolute left-1.5 top-7 max-w-[80%] truncate rounded-md bg-haldi px-1.5 py-0.5 text-[10px] font-bold text-[#3a1d05]">{r.saleName}</span> : null}
       </div>
       <div className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-muted">
         <Bike className="size-3" /> {r.onHand > 0 ? (r.onHand <= 5 ? `Only ${r.onHand} left` : 'In stock') : 'Out of stock'}
