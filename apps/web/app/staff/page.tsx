@@ -67,7 +67,7 @@ export default function PickQueue() {
                   <div className="mt-1 font-bold">
                     {o.lines.length} item{o.lines.length === 1 ? '' : 's'} · {units} unit{units === 1 ? '' : 's'}
                   </div>
-                  <div className="num text-[13px] text-muted">#{o.orderId}</div>
+                  <div className="break-all text-[13px] tabular-nums text-muted">#{o.orderId}</div>
                   {o.slot ? <div className="mt-1 inline-flex rounded-lg bg-haldi/25 px-2 py-0.5 text-[12px] font-bold">Deliver {slotText(o.slot, Date.now())}</div> : null}
                 </div>
                 <div className="text-right">

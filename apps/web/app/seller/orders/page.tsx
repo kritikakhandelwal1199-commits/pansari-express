@@ -91,7 +91,7 @@ export default function OnlineOrdersPage() {
                     <Badge tone={st.tone}>{st.label}</Badge>
                     <span className="num text-[13px] text-muted">{fmtTime(o.placedMs)}</span>
                   </div>
-                  <div className="num mt-1 text-[13px] text-muted">#{o.orderId}{o.invoiceNo ? ` · ${o.invoiceNo}` : ''}</div>
+                  <div className="mt-1 break-all text-[13px] tabular-nums text-muted">#{o.orderId}{o.invoiceNo ? ` · ${o.invoiceNo}` : ''}</div>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {o.slot ? <span className="rounded-lg bg-haldi/25 px-2 py-0.5 text-[12px] font-bold">Deliver {slotText(o.slot, Date.now())}</span> : null}
                     {o.couponCode ? <span className="rounded-lg bg-leaf/15 px-2 py-0.5 text-[12px] font-bold text-leaf">{o.couponCode}</span> : null}

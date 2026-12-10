@@ -114,7 +114,7 @@ function PickInner() {
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
           <div className="h-full rounded-full bg-leaf transition-all" style={{ width: `${lines.length ? (ticked / lines.length) * 100 : 0}%` }} />
         </div>
-        <p className="num mt-1 text-[13px] text-muted">#{order.orderId} · walk the shelves in this order</p>
+        <p className="mt-1 break-all text-[13px] tabular-nums text-muted">#{order.orderId} · walk the shelves in this order</p>
       </div>
 
       <form
