@@ -80,7 +80,7 @@ function OrderView() {
       <Card className="grid gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="break-all text-[13px] tabular-nums text-muted">Order {o.orderId} · {fmtTime(o.placedMs)}</div>
+            <div className="text-[13px] tabular-nums text-muted">Order {o.orderId} · {fmtTime(o.placedMs)}</div>
             <div className="mt-1 text-2xl font-extrabold">{closed ? st.label : o.status === 'DELIVERED' ? 'Delivered' : o.slot && ['PLACED', 'ACCEPTED', 'PICKING', 'PACKED'].includes(o.status) ? `Scheduled · ${slotText(o.slot, Date.now())}` : `Arriving in ~${o.etaMinutes ?? 10} min`}</div>
           </div>
           <Badge tone={st.tone}>{st.label}</Badge>

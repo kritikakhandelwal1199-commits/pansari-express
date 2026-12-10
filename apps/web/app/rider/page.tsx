@@ -180,7 +180,7 @@ export default function RiderHome() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <Badge tone={st.tone}>{st.label}</Badge>
-                <div className="mt-1 break-all text-[13px] tabular-nums text-muted">
+                <div className="mt-1 text-[13px] tabular-nums text-muted">
                   #{o.orderId} · {o.storeName}
                 </div>
               </div>
@@ -250,7 +250,7 @@ export default function RiderHome() {
           {done.map((o) => (
             <div key={o.orderId} className="grid gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 break-all tabular-nums">
+                <span className="min-w-0 tabular-nums">
                   #{o.orderId} · {fmtTime(o.statusHistory.at(-1)?.at ?? o.placedMs)}
                 </span>
                 <span className="num font-bold">{o.payment.method === 'COD' ? `${rs(o.payable ?? o.grandTotal)} cash` : 'paid online'}</span>
