@@ -45,7 +45,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions }
 import { connectStorageEmulator, getDownloadURL, getStorage, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
 import { deliveredAtMs, type ReturnStatus, bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
-import type { AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, PnlReport, SupplierInput, ExpenseInput, PoStatus, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
+import type { IntegrationStatus, PaymentSession, PayoutDestination, AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, PnlReport, SupplierInput, ExpenseInput, PoStatus, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
 import { DataError } from './types';
 
 export interface FirebaseClientConfig {
@@ -54,7 +54,7 @@ export interface FirebaseClientConfig {
   edgeUrl: string;
   useEmulators: boolean;
   /** 'mock' = simulated UPI/card (emulator, pitch); 'off' (default) = cash on delivery only until a gateway is live. */
-  paymentsMode?: 'mock' | 'off';
+  paymentsMode?: 'mock' | 'off' | 'razorpay';
   /**
    * Phone app: how to create Auth (React Native persistence) and how to prove the
    * OTP request comes from a person (reCAPTCHA shown in a WebView). The web app
@@ -189,8 +189,11 @@ const b64ToBlob = (b64: string) => {
 
 export class FirebaseDataClient implements DataClient {
   readonly mode = 'firebase' as const;
+  get onlineCheckout(): 'mock' | 'link' | 'off' {
+    return this.cfg.paymentsMode === 'mock' ? 'mock' : this.cfg.paymentsMode === 'razorpay' ? 'link' : 'off';
+  }
   get onlinePayments() {
-    return this.cfg.paymentsMode === 'mock';
+    return this.cfg.paymentsMode === 'mock' || this.cfg.paymentsMode === 'razorpay';
   }
   private staff: Ctx;
   private guest: Ctx;
@@ -826,8 +829,8 @@ export class FirebaseDataClient implements DataClient {
   }
 
   /* ---------------------------------------------- Phase 4 extras · payouts, POD, tracking */
-  payRider(riderUid: string, amount: number, method: PayoutMethod, reference: string) {
-    return this.call<{ riderUid: string; amount: number; method: string; reference: string }, { earningsBalance: number }>(this.staff, 'payRider')({ riderUid, amount, method, reference });
+  payRider(riderUid: string, amount: number, method: PayoutMethod, reference: string, opts?: { sendVia: 'razorpayx'; destination: PayoutDestination }) {
+    return this.call<{ riderUid: string; amount: number; method: string; reference: string; sendVia?: string; destination?: PayoutDestination }, { earningsBalance: number }>(this.staff, 'payRider')({ riderUid, amount, method, reference, ...(opts ?? {}) });
   }
   async listPayouts(riderUid?: string): Promise<PayoutRow[]> {
     const u = this.user();
@@ -1264,6 +1267,20 @@ export class FirebaseDataClient implements DataClient {
   }
   async profitAndLoss(opts: { fromMs: number; toMs: number; storeId?: string }) {
     return this.call<typeof opts, PnlReport>(this.staff, 'profitAndLoss')(opts);
+  }
+
+  /* ---------------------------------------------- stage 7 · integrations */
+  async startOnlinePayment(input: PlaceOrderInput & { payable: number }) {
+    return this.call<typeof input, { sessionId: string; url: string; testMode: boolean }>(this.staff, 'startOnlinePayment')(input);
+  }
+  async paymentSession(sessionId: string) {
+    return this.call<{ sessionId: string }, PaymentSession>(this.staff, 'paymentSessionStatus')({ sessionId });
+  }
+  async integrationStatus() {
+    return this.call<Record<string, never>, IntegrationStatus>(this.staff, 'integrationStatus')({});
+  }
+  async sendKhataReminder(accountId: string) {
+    return this.call<{ accountId: string }, { sent: boolean }>(this.staff, 'sendKhataReminder')({ accountId });
   }
 
   /* ---------------------------------------------- stage 6 · attendance */

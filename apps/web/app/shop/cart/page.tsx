@@ -90,6 +90,15 @@ function CartInner() {
     setBusy(true);
     setErr(null);
     try {
+      if (data.onlineCheckout === 'link' && (method === 'UPI_INTENT' || method === 'CARD')) {
+        // Live payments: pay on Razorpay's page; the order is placed when the payment arrives (/shop/pay).
+        const p = await data.startOnlinePayment({ addressId: shop.address.id, storeId: shop.storeId, items, paymentMethod: method, couponCode: quote?.couponCode ?? null, tip, slot: slot ? { startMs: slot.startMs, endMs: slot.endMs } : null, payable });
+        try {
+          sessionStorage.setItem('px-pay-session', p.sessionId);
+        } catch {}
+        window.location.href = p.url;
+        return;
+      }
       const r = await data.placeOrder({ addressId: shop.address.id, storeId: shop.storeId, items, paymentMethod: method, simulateOutcome: method === 'UPI_INTENT' || method === 'CARD' ? simulate : undefined, couponCode: quote?.couponCode ?? null, tip, slot: slot ? { startMs: slot.startMs, endMs: slot.endMs } : null });
       shop.clearCart();
       shop.reloadCatalog();
@@ -388,7 +397,7 @@ function CartInner() {
             );
           })}
           {!data.onlinePayments ? <p className="text-[12px] text-muted">UPI and card payment are coming soon. Pay cash to the delivery partner.</p> : null}
-          {method === 'UPI_INTENT' || method === 'CARD' ? (
+          {(method === 'UPI_INTENT' || method === 'CARD') && data.onlineCheckout === 'mock' ? (
             <div className="rounded-xl border border-dashed border-line p-3 text-[13px]">
               <div className="font-bold">Test mode — no money moves</div>
               <div className="mt-1 flex gap-3">

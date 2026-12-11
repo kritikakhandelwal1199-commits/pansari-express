@@ -2,7 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BadgeCheck, BookOpen, BookText, Bike, Boxes, FileText, LayoutGrid, LifeBuoy, LogOut, Map as MapIcon, Megaphone, Package, PackageCheck, QrCode, RotateCcw, ScanBarcode, ShieldCheck, Star, Truck, Users, Wallet, ChartNoAxesColumn, Barcode, Clock3 } from 'lucide-react';
+import { BadgeCheck, BookOpen, BookText, Bike, Boxes, FileText, LayoutGrid, LifeBuoy, LogOut, Map as MapIcon, Megaphone, Package, PackageCheck, QrCode, RotateCcw, ScanBarcode, ShieldCheck, Star, Truck, Users, Wallet, ChartNoAxesColumn, Barcode, Clock3, Plug } from 'lucide-react';
 import { NotificationBell } from '@/components/engage';
 import { ChatWidget } from '@/components/ChatWidget';
 import { Brand, RequireStaff, useSelectedStore } from '@/components/common';
@@ -28,6 +28,7 @@ const NAV = [
   { href: '/seller/reports', label: 'Profit & reports', icon: ChartNoAxesColumn, roles: ['seller'] },
   { href: '/seller/labels', label: 'Barcode labels', icon: Barcode, roles: ['seller', 'staff'] },
   { href: '/seller/attendance', label: 'Attendance', icon: Clock3, roles: ['seller'], feature: 'attendance' as BrandFeature },
+  { href: '/seller/integrations', label: 'Integrations', icon: Plug, roles: ['seller', 'super_admin'] },
   { href: '/seller/products', label: 'Products', icon: Package, roles: ['seller', 'super_admin'] },
   { href: '/seller/inventory', label: 'Stock', icon: Boxes, roles: ['seller', 'staff'] },
   { href: '/seller/ledger', label: 'Stock ledger', icon: BookText, roles: ['seller', 'staff'] },

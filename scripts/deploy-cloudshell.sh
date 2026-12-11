@@ -49,10 +49,31 @@ if [ -z "${SECRETS_SET:-}" ]; then
   printf '%s' "$EDGE_SECRET" | $FB functions:secrets:set EDGE_SHARED_SECRET --data-file - --project "$PROJECT" --force
   echo "SECRETS_SET=1" >> "$STATE"
 fi
+# Stage 7 integrations: secrets must exist for deploy, so they start as the placeholder "unset".
+# Set a real one with: npx firebase functions:secrets:set RAZORPAY_KEY_SECRET --project $PROJECT   (see docs/INTEGRATIONS.md)
+for s in RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET WHATSAPP_TOKEN GSP_CLIENT_ID GSP_CLIENT_SECRET GSP_PASSWORD; do
+  if ! grep -q "^SECRET_$s=1" "$STATE"; then
+    if ! $FB functions:secrets:access "$s" --project "$PROJECT" >/dev/null 2>&1; then
+      printf 'unset' | $FB functions:secrets:set "$s" --data-file - --project "$PROJECT" --force
+    fi
+    echo "SECRET_$s=1" >> "$STATE"
+  fi
+done
 mkdir -p functions/deploy
 cat > functions/deploy/.env <<EOF
 BOOTSTRAP_PHONE=$PHONE
 PAYMENTS_MODE=${PAYMENTS_MODE:-off}
+PAYOUTS_MODE=${PAYOUTS_MODE:-off}
+WHATSAPP_MODE=${WHATSAPP_MODE:-off}
+IRN_MODE=${IRN_MODE:-mock}
+PUBLIC_WEB_URL=${PUBLIC_WEB_URL:-https://$PROJECT.web.app}
+RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-}
+RAZORPAYX_ACCOUNT=${RAZORPAYX_ACCOUNT:-}
+WHATSAPP_PHONE_ID=${WHATSAPP_PHONE_ID:-}
+WHATSAPP_LANG=${WHATSAPP_LANG:-en}
+GSP_BASE_URL=${GSP_BASE_URL:-}
+GSP_GSTIN=${GSP_GSTIN:-}
+GSP_USERNAME=${GSP_USERNAME:-}
 MOCK_IRP_KEY=$IRP_KEY
 ENFORCE_APP_CHECK=false
 EOF
@@ -84,6 +105,7 @@ NEXT_PUBLIC_USE_EMULATORS=false
 NEXT_PUBLIC_EDGE_URL=$EDGE
 NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=$SENDER_ID
 NEXT_PUBLIC_FCM_VAPID_KEY=${FCM_VAPID_KEY:-}
+NEXT_PUBLIC_PAYMENTS_MODE=${PAYMENTS_MODE:-off}
 EOF
 cat > apps/mobile/.env <<EOF
 EXPO_PUBLIC_DATA_MODE=firebase
@@ -95,6 +117,7 @@ EXPO_PUBLIC_FIREBASE_APP_ID=$APP_ID
 EXPO_PUBLIC_FUNCTIONS_REGION=$REGION
 EXPO_PUBLIC_EDGE_URL=$EDGE
 EXPO_PUBLIC_WEB_URL=https://$PROJECT.web.app
+EXPO_PUBLIC_PAYMENTS_MODE=${PAYMENTS_MODE:-off}
 EOF
 
 say "Building the website"

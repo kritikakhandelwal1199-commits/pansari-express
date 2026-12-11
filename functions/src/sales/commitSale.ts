@@ -17,7 +17,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { defineString } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
 import { COL, validClientRef, financialYear, paiseToRupees, planSale, randomId, type InvoiceComputation, type PaymentMethod, type SaleSnapshot } from '@pansari/shared';
-import { MockGstProvider } from '@pansari/adapters';
+import { MockGstProvider, type IrpRegistration } from '@pansari/adapters';
 import { db, writeAudit } from '../lib/admin.js';
 import { readKhataForSale, writeKhataCharge } from '../ops/khata.js';
 import { caller, id, inventoryFromDoc, invRef, isGuestOf, msToTs, operatesStore, productTaxFromDoc, readBatches, str, toHttps } from '../lib/model.js';
@@ -26,6 +26,7 @@ import { BRAND } from '@pansari/shared';
 /** "mock" while payments are on API hold. */
 const PAYMENTS_MODE = defineString('PAYMENTS_MODE', { default: 'mock' });
 const MOCK_IRP_KEY = defineString('MOCK_IRP_KEY', { default: 'mock-irp-local-signing-key-change-me-0123' });
+const IRN_MODE = defineString('IRN_MODE', { default: 'mock' });
 
 interface CommitInput {
   storeId: string;
@@ -270,9 +271,10 @@ export async function finaliseInvoice(
   method: PaymentMethod,
   orderId: string,
   vendorId: string,
-  opts: { online?: boolean } = {},
+  opts: { online?: boolean; registration?: IrpRegistration; payload?: unknown } = {},
 ) {
   const gst = new MockGstProvider({ mockSigningKey: MOCK_IRP_KEY.value() });
+  const liveIrn = IRN_MODE.value() === 'gsp';
   const issuedAt = new Date();
   const update: Record<string, unknown> = {};
   let qrPayload: string | null = null;
@@ -281,7 +283,18 @@ export async function finaliseInvoice(
   let ackNo: string | null = null;
   let ackDate: string | null = null;
 
-  if (comp.kind === 'B2B' && seller.gstin) {
+  if (comp.kind === 'B2B' && seller.gstin && opts.registration) {
+    // Stage 7: real IRN from the GSP (onInvoiceIrn) — re-make the PDFs with it.
+    const reg = opts.registration;
+    irn = reg.Irn;
+    ackNo = reg.AckNo;
+    ackDate = reg.AckDt;
+    qrPayload = reg.SignedQRCode;
+    qrCaption = 'Signed e-invoice QR';
+    Object.assign(update, { irn, ackNo, ackDate, signedQr: reg.SignedQRCode, einvoiceJson: JSON.stringify(opts.payload ?? null), irnIsMock: false, irnError: null });
+  } else if (comp.kind === 'B2B' && seller.gstin && liveIrn) {
+    update.irnStatus = 'PENDING'; // onInvoiceIrn fetches it from the GSP
+  } else if (comp.kind === 'B2B' && seller.gstin) {
     const payload = gst.buildEInvoice({
       computation: comp,
       docType: 'INV',
@@ -316,7 +329,7 @@ export async function finaliseInvoice(
     ackDate,
     qrPayload,
     qrCaption,
-    isMockIrn: !!irn,
+    isMockIrn: !!irn && !opts.registration,
   };
   const bucket = getStorage().bucket();
   const [a4, thermal] = await Promise.all([gst.renderPdf(model, 'A4'), gst.renderPdf(model, 'THERMAL_80MM')]);

@@ -1261,6 +1261,20 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "payment_sessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
@@ -1288,6 +1302,18 @@
     {
       "collectionGroup": "zones",
       "fieldPath": "geometryJson",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "payment_sessions",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "webhook_events",
+      "fieldPath": "expireAt",
+      "ttl": true,
       "indexes": []
     }
   ]

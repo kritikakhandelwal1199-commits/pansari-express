@@ -54,3 +54,10 @@ export function createAdapters(cfg: AdapterConfig = {}): Adapters {
     gst: new MockGstProvider(cfg.gst ?? { mockSigningKey: 'mock-irp-local-signing-key-change-me-0123' }),
   };
 }
+
+/* Live providers — built, switched off until the business has the accounts and keys (see docs/INTEGRATIONS.md). */
+export * from './live/http.js';
+export * from './live/razorpay.js';
+export * from './live/razorpayx.js';
+export * from './live/whatsapp.js';
+export * from './live/gsp.js';

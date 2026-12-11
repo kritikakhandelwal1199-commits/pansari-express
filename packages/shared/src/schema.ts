@@ -76,6 +76,8 @@ export const COL = {
   expenses: 'expenses',
   saleRefs: 'sale_refs',
   attendance: 'attendance',
+  paymentSessions: 'payment_sessions',
+  webhookEvents: 'webhook_events',
   auditLogs: 'audit_logs',
   platformConfig: 'platform_config',
 } as const;

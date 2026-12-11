@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as WebBrowser from 'expo-web-browser';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '@/components/text';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -82,6 +83,13 @@ export default function Cart() {
     setBusy(true);
     setErr(null);
     try {
+      if (client.onlineCheckout === 'link' && (method === 'UPI_INTENT' || method === 'CARD')) {
+        // Live payments: Razorpay page in the in-app browser; the order is placed when the payment arrives.
+        const p = await client.startOnlinePayment({ addressId: shop.address.id, storeId: shop.storeId, items, paymentMethod: method, couponCode: quote?.couponCode ?? null, tip, slot: slot ? { startMs: slot.startMs, endMs: slot.endMs } : null, payable });
+        await WebBrowser.openBrowserAsync(p.url);
+        router.push({ pathname: '/pay/[session]', params: { session: p.sessionId } });
+        return;
+      }
       const r = await client.placeOrder({ addressId: shop.address.id, storeId: shop.storeId, items, paymentMethod: method, simulateOutcome: method === 'UPI_INTENT' || method === 'CARD' ? (fail ? 'fail' : 'success') : undefined, couponCode: quote?.couponCode ?? null, tip, slot: slot ? { startMs: slot.startMs, endMs: slot.endMs } : null });
       shop.clearCart();
       shop.reloadCatalog();
@@ -223,7 +231,7 @@ export default function Cart() {
             </Pressable>
           );
         })}
-        {method === 'UPI_INTENT' || method === 'CARD' ? (
+        {(method === 'UPI_INTENT' || method === 'CARD') && client.onlineCheckout === 'mock' ? (
           <Pressable onPress={() => setFail((v) => !v)} className="rounded-xl border border-dashed border-line p-3">
             <Text className="text-[13px] text-ink">Test mode — no money moves. Outcome: <Text className="font-bold">{fail ? 'payment fails' : 'payment succeeds'}</Text> (tap to switch)</Text>
           </Pressable>

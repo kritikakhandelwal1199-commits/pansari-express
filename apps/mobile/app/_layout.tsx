@@ -55,6 +55,7 @@ function RootStack() {
             <Stack.Screen name="pick/[id]" options={{ title: t('Pick order') }} />
             <Stack.Screen name="notifications" options={{ title: t('Notifications') }} />
             <Stack.Screen name="offers" options={{ title: t('Offers & festivals') }} />
+            <Stack.Screen name="pay/[session]" options={{ title: t('Payment'), headerBackVisible: false }} />
           </Stack>
   );
 }

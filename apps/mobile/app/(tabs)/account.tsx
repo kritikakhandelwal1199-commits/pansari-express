@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/text';
 import { LangSwitch } from '@/components/text';
 import { router, useFocusEffect } from 'expo-router';
@@ -106,6 +106,16 @@ export default function Account() {
       </Card>
       <Button variant="outline" title="Notifications & signed-in devices" onPress={() => router.push('/notifications')} />
       <Button variant="ghost" title="Sign out" onPress={() => void client.signOut()} />
+      <Button
+        variant="danger"
+        title="Delete my account"
+        onPress={() =>
+          Alert.alert('Delete your account?', 'The shop confirms on your mobile and deletes your data within 30 days. GST bills are kept as the law requires.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Send request', style: 'destructive', onPress: () => void client.createSupportTicket({ category: 'OTHER', subject: 'Delete my account', transcript: [{ from: 'user', text: 'Please delete my account and personal data.', at: Date.now() }] }).then(() => Alert.alert('Request sent', 'The shop will confirm on your mobile.')) },
+          ])
+        }
+      />
     </ScrollView>
   );
 }

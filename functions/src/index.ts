@@ -197,6 +197,7 @@ export { payRider, attachPod, trackRider } from './ops/extras.js';
 export { saveKhataAccount, recordKhataPayment } from './ops/khata.js';
 export { requestReturn, decideReturn } from './ops/returns.js';
 export { clockIn, clockOut } from './ops/attendance.js';
+export { integrationStatus, startOnlinePayment, paymentSessionStatus, razorpayWebhook, onPayoutCreated, onNotifyWhatsApp, sendKhataReminder, onInvoiceIrn, expirePaymentSessions } from './ops/integrations.js';
 export { saveSupplier, savePurchaseOrder, setPurchaseOrderStatus, receivePurchaseOrder, addSupplierBill, paySupplier, saveExpense, deleteExpense, profitAndLoss } from './ops/purchase.js';
 export { myRewards, redeemPoints, applyReferral, onOrderRewards, onStockBack, saveRepeatOrder, setRepeatActive, runRepeatNow, runRepeatOrders } from './ops/rewards.js';
 export { savePromo, setPromoActive, deletePromo, setStoreHours, rateOrder, registerDevice, signOutDevice, onOrderNotify, onKycNotify } from './ops/phase6.js';

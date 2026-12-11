@@ -27,11 +27,26 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_DATA_MODE": "firebase"
+        "EXPO_PUBLIC_DATA_MODE": "firebase",
+        "EXPO_PUBLIC_PAYMENTS_MODE": "off"
+      },
+      "autoIncrement": false,
+      "ios": {
+        "resourceClass": "m-medium"
       }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "android": {
+        "serviceAccountKeyPath": "./play-service-account.json",
+        "track": "internal",
+        "releaseStatus": "draft"
+      },
+      "ios": {
+        "ascAppId": "SET_APP_STORE_CONNECT_APP_ID",
+        "appleTeamId": "SET_APPLE_TEAM_ID"
+      }
+    }
   }
 }

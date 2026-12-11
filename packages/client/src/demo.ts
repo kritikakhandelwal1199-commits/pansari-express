@@ -139,7 +139,7 @@ import { PurchaseError, validateSupplier, validatePoLines, planPoReceive, poNumb
 import { RewardError, LOYALTY, REFERRAL, goodsValue, pointsFor, pointsClawback, planRedeem, referralCodeFor, normaliseReferralCode, checkReferral, nextRepeatRun, advanceRepeat, validateRepeat, rewardTexts, type RepeatEvery, storeOpenAt, deliverySlots } from '@pansari/shared';
 import { BRAND, ReturnError, planReturnRequest, creditNoteComputation, planReturnRestock, creditNotePrefix, deliveredAtMs, storeReturnNotif, customerReturnNotif, type ReturnLine, type ReturnStatus } from '@pansari/shared';
 import { LocalGeoProvider, MockGstProvider } from '@pansari/adapters';
-import type { AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, RewardEntry, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
+import type { IntegrationStatus, PaymentSession, AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, RewardEntry, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
 import { DataError } from './types';
 
 const KEY = 'pansari-demo-v3';
@@ -540,6 +540,7 @@ export interface DemoOptions {
 export class DemoDataClient implements DataClient {
   readonly mode = 'demo' as const;
   readonly onlinePayments = true;
+  readonly onlineCheckout = 'mock' as const;
   private st: State;
   private staff: AppUser | null = null;
   private guest: AppUser | null = null;
@@ -2083,6 +2084,21 @@ export class DemoDataClient implements DataClient {
     return computePnl({ documents: docs, movements, expenses });
   }
 
+  /* -------------------------------------------------- stage 7 · integrations (demo: test mode only) */
+  async startOnlinePayment(): Promise<{ sessionId: string; url: string; testMode: boolean }> {
+    throw new DataError('The demo uses test-mode payment buttons. Razorpay switches on in the live app once the keys are set.');
+  }
+  async paymentSession(): Promise<PaymentSession> {
+    throw new DataError('Payment not found');
+  }
+  async integrationStatus(): Promise<IntegrationStatus> {
+    this.owner();
+    return { payments: { mode: 'mock', missing: [] }, payouts: { mode: 'off', missing: [] }, whatsapp: { mode: 'off', missing: [] }, irn: { mode: 'mock', missing: [] }, webhookUrl: null };
+  }
+  async sendKhataReminder() {
+    return { sent: false };
+  }
+
   /* -------------------------------------------------- stage 6 · attendance */
   private attendanceRow(a: AttendanceRow & { vendorId: string }): AttendanceRow {
     const { vendorId: _v, ...r } = a;
@@ -2438,7 +2454,8 @@ export class DemoDataClient implements DataClient {
   private canManageRider(u: AppUser, r: RiderRec) {
     return u.role === 'super_admin' || (u.role === 'seller' && u.vendorId === r.vendorId);
   }
-  async payRider(riderUid: string, amount: number, method: PayoutMethod, reference: string) {
+  async payRider(riderUid: string, amount: number, method: PayoutMethod, reference: string, opts?: { sendVia: 'razorpayx' }) {
+    if (opts?.sendVia) throw new DataError('RazorpayX payouts switch on in the live app once the account is set up');
     const u = this.me();
     const r = this.st.riders[riderUid];
     if (!r) throw new DataError('Rider not found');

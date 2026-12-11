@@ -38,3 +38,5 @@ firebase/
 edge/worker/
 *.apk
 *.aab
+
+apps/mobile/play-service-account.json

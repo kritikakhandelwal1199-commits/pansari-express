@@ -135,7 +135,7 @@ export function walletWrite(tx: Transaction, uid: string, balanceBefore: number,
 /* ------------------------------------------------------------------ */
 /* placeOrder + quoteOrder                                              */
 /* ------------------------------------------------------------------ */
-export type OrderReq = { addressId?: string; storeId?: string; items?: { productId: string; qty: number }[]; paymentMethod?: string; simulateOutcome?: 'success' | 'fail'; couponCode?: string | null; tip?: number; slot?: { startMs: number; endMs: number } | null };
+export type OrderReq = { paid?: { providerRef: string; amount: number }; addressId?: string; storeId?: string; items?: { productId: string; qty: number }[]; paymentMethod?: string; simulateOutcome?: 'success' | 'fail'; couponCode?: string | null; tip?: number; slot?: { startMs: number; endMs: number } | null };
 
 function parseOrderReq(d: OrderReq) {
   const addressId = id(d.addressId, 'addressId');
@@ -219,7 +219,9 @@ export const quoteOrder = onCall({ timeoutSeconds: 30 }, async (req) => {
 export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
   const c = caller(req);
   requireCustomer(c);
-  return placeOrderFor(c, (req.data ?? {}) as OrderReq, (req.auth?.token.phone_number as string | undefined) ?? null);
+  // `paid` is only ever set by the payment webhook (stage 7), never accepted from a client.
+  const { paid: _ignored, ...d } = (req.data ?? {}) as OrderReq;
+  return placeOrderFor(c, d, (req.auth?.token.phone_number as string | undefined) ?? null);
 });
 
 /** The one way an online order is placed — by the customer (placeOrder) or by a repeat order (stage 3). */
@@ -237,7 +239,9 @@ export async function placeOrderFor(c: Caller, d: OrderReq, phone: string | null
 
   // API hold: online payment is simulated; the live flow will confirm via the gateway webhook.
   let providerRef: string | null = null;
-  if (method === 'UPI_INTENT' || method === 'CARD') {
+  if ((method === 'UPI_INTENT' || method === 'CARD') && d.paid) {
+    providerRef = d.paid.providerRef; // captured by Razorpay; amount checked against the price below
+  } else if (method === 'UPI_INTENT' || method === 'CARD') {
     if (PAYMENTS_MODE.value() !== 'mock') throw new HttpsError('failed-precondition', 'Online payment needs the live gateway webhook flow');
     if (d.simulateOutcome === 'fail') throw new HttpsError('aborted', 'Payment declined (test mode). Nothing was charged.', { code: 'PAYMENT_DECLINED' });
     providerRef = `MOCK-${randomId(8)}`;
@@ -256,6 +260,7 @@ export async function placeOrderFor(c: Caller, d: OrderReq, phone: string | null
       const { pr, store, snap, balance, couponRef, useRef, displayName } = await priceInTx(tx, c, r, ctx, r.couponCode);
       const plan = pr.plan;
       const grand = plan.computation.totals.grandTotal;
+      if (d.paid && d.paid.amount !== pr.payable) throw new HttpsError('failed-precondition', 'Prices changed while you were paying', { code: 'AMOUNT_MISMATCH' });
 
       for (const b of plan.batchWrites) tx.update(invRef(store.id, b.productId).collection(COL.batches).doc(b.batchId), { qty: b.qty });
       for (const w of plan.inventoryWrites) tx.update(invRef(store.id, w.productId), { onHand: w.onHand, lowStock: w.lowStock, nearestExpiry: msToTs(w.nearestExpiryMs), nextBatchNumber: w.nextBatchNumber, updatedAt: FieldValue.serverTimestamp() });

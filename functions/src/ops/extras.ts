@@ -8,6 +8,9 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { checkPod, COL, ExtrasError, planPayout, TRACKABLE, trackEstimate, type OrderStatus } from '@pansari/shared';
 import { db, writeAudit } from '../lib/admin.js';
 import { caller, id, operatesStore, str, tsToMs } from '../lib/model.js';
+import { defineString } from 'firebase-functions/params';
+import { validIfsc, validVpa } from '@pansari/adapters';
+const PAYOUTS_MODE = defineString('PAYOUTS_MODE', { default: 'off' });
 
 function extrasErr(e: unknown): never {
   if (e instanceof ExtrasError) throw new HttpsError('failed-precondition', e.message, { code: e.code });
@@ -20,7 +23,15 @@ export const payRider = onCall(async (req) => {
   const riderUid = id(req.data?.riderUid, 'riderUid');
   const amount = Number(req.data?.amount);
   const method = String(req.data?.method ?? '');
-  const reference = str(req.data?.reference ?? '', 60, 'reference', false);
+  // Stage 7: "send by RazorpayX" — the payout is made by onPayoutCreated; a failure puts the money back.
+  const via = req.data?.sendVia === 'razorpayx' ? 'razorpayx' : null;
+  const dest = req.data?.destination as { kind: 'UPI'; vpa: string; name: string } | { kind: 'BANK'; ifsc: string; accountNumber: string; name: string } | undefined;
+  if (via) {
+    if (PAYOUTS_MODE.value() !== 'razorpayx') throw new HttpsError('failed-precondition', 'RazorpayX payouts are not switched on');
+    if (!dest || (dest.kind === 'UPI' && !validVpa(String(dest.vpa ?? ''))) || (dest.kind === 'BANK' && (!validIfsc(String(dest.ifsc ?? '')) || !/^\d{9,18}$/.test(String(dest.accountNumber ?? ''))))) throw new HttpsError('invalid-argument', 'Enter the rider’s UPI id, or IFSC and account number');
+    if ((method === 'UPI') !== (dest.kind === 'UPI')) throw new HttpsError('invalid-argument', 'Payment method and destination do not match');
+  }
+  const reference = via ? 'RAZORPAYX' : str(req.data?.reference ?? '', 60, 'reference', false);
   let out: { earningsBalance: number; vendorId: string; method: string; reference: string } | null = null;
   try {
     out = await db.runTransaction(async (tx) => {
@@ -31,7 +42,7 @@ export const payRider = onCall(async (req) => {
       if (!(c.role === 'super_admin' || (c.role === 'seller' && c.claims.vendorId === vendorId))) throw new HttpsError('permission-denied', 'Only the shop owner or admin pays riders');
       const plan = planPayout(Number(r.get('earningsBalance') ?? 0), amount, method, reference);
       tx.update(ref, { earningsBalance: plan.earningsBalance });
-      tx.create(db.collection(COL.payouts).doc(), { riderUid, riderName: r.get('name') ?? null, vendorId, amount, method: plan.method, reference: plan.reference, paidBy: c.uid, at: FieldValue.serverTimestamp() });
+      tx.create(db.collection(COL.payouts).doc(), { riderUid, riderName: r.get('name') ?? null, vendorId, amount, method: plan.method, reference: plan.reference, paidBy: c.uid, at: FieldValue.serverTimestamp(), ...(via ? { sendVia: via, destination: { ...dest, name: String(dest!.name || r.get('name') || 'Rider').slice(0, 50) }, providerStatus: 'queued' } : {}) });
       return { earningsBalance: plan.earningsBalance, vendorId, method: plan.method, reference: plan.reference };
     });
   } catch (e) {

@@ -185,6 +185,23 @@ export default function AccountPage() {
         <DevicesList />
       </Card>
 
+      <p className="text-[13px] text-muted">
+        <a className="underline" href="/privacy/">Privacy</a> · <a className="underline" href="/terms/">Terms</a> ·{' '}
+        <button
+          className="underline"
+          onClick={async () => {
+            if (!window.confirm('Send a request to delete your account? The shop confirms on your mobile and deletes your data within 30 days.')) return;
+            try {
+              await data.createSupportTicket({ category: 'OTHER', subject: 'Delete my account', transcript: [{ from: 'user', text: 'Please delete my account and personal data.', at: Date.now() }] });
+              toast({ tone: 'good', text: 'Request sent. The shop will confirm on your mobile.' });
+            } catch (e) {
+              toast({ tone: 'bad', text: errMsg(e) });
+            }
+          }}
+        >
+          Delete my account
+        </button>
+      </p>
       <Button variant="ghost" className="justify-self-start" onClick={() => data.signOut()}>
         <LogOut className="size-4" /> Sign out
       </Button>

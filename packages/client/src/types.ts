@@ -766,7 +766,7 @@ export interface DataClient {
   receiveCodCash(storeId: string, riderUid: string, amount: number): Promise<{ codCashInHand: number }>;
 
   /* Phase 4 extras · payouts, proof of delivery, live tracking */
-  payRider(riderUid: string, amount: number, method: PayoutMethod, reference: string): Promise<{ earningsBalance: number }>;
+  payRider(riderUid: string, amount: number, method: PayoutMethod, reference: string, opts?: { sendVia: 'razorpayx'; destination: PayoutDestination }): Promise<{ earningsBalance: number }>;
   listPayouts(riderUid?: string): Promise<PayoutRow[]>;
   attachPod(orderId: string, photo: PhotoInput): Promise<void>;
   podUrl(orderId: string): Promise<string | null>;
@@ -878,6 +878,17 @@ export interface DataClient {
   clockOut(input: { location: { lat: number; lng: number } | null }): Promise<AttendanceRow>;
   myAttendance(): Promise<{ open: AttendanceRow | null; recent: AttendanceRow[] }>;
   listAttendance(opts: { fromMs: number; toMs: number; storeId?: string }): Promise<AttendanceRow[]>;
+
+  /* stage 7: integrations */
+  /** 'mock' = test-mode buttons; 'link' = pay on Razorpay's page, the order is placed when the payment arrives. */
+  readonly onlineCheckout: 'mock' | 'link' | 'off';
+  /** Customer: starts a Razorpay payment for the cart (live mode). Open `url`, then poll paymentSession. */
+  startOnlinePayment(input: PlaceOrderInput & { payable: number }): Promise<{ sessionId: string; url: string; testMode: boolean }>;
+  paymentSession(sessionId: string): Promise<PaymentSession>;
+  /** Owner / admin: which outside services are on and which keys are missing. */
+  integrationStatus(): Promise<IntegrationStatus>;
+  /** Shop: send the khata reminder on WhatsApp Business (when on). `sent: false` = use the wa.me link instead. */
+  sendKhataReminder(accountId: string): Promise<{ sent: boolean }>;
 
   /* support (all roles) */
   createSupportTicket(input: TicketInput): Promise<{ ticketId: string }>;
@@ -1034,6 +1045,22 @@ export interface AttendanceRow {
   outDistanceM: number | null;
   /** Clocked in or out far from the store. */
   flagged: boolean;
+}
+
+/* ---------------- stage 7: integrations (off until keys exist) ---------------- */
+export interface IntegrationStatus {
+  payments: { mode: string; missing: string[]; testKeys?: boolean };
+  payouts: { mode: string; missing: string[] };
+  whatsapp: { mode: string; missing: string[] };
+  irn: { mode: string; missing: string[] };
+  webhookUrl: string | null;
+}
+export type PayoutDestination = { kind: 'UPI'; vpa: string; name: string } | { kind: 'BANK'; ifsc: string; accountNumber: string; name: string };
+export interface PaymentSession {
+  status: 'AWAITING' | 'PLACING' | 'PLACED' | 'EXPIRED' | 'REFUNDED' | 'FAILED';
+  orderId: string | null;
+  error: string | null;
+  url: string;
 }
 
 export class DataError extends Error {

@@ -28,3 +28,6 @@ preview/dist/
 .vercel/
 edge/worker/wrangler.live.toml
 apps/mobile/google-services.json
+
+# Play Console service account key (store uploads) — never commit
+apps/mobile/play-service-account.json

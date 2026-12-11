@@ -140,7 +140,19 @@ export default function KhataPage() {
                 </Button>
                 {a.balance > 0 ? (
                   <Button size="sm" variant="outline" asChild>
-                    <a href={whatsappLink(a.phone, khataReminderText(a, shopName))} target="_blank" rel="noreferrer">
+                    <a
+                      href={whatsappLink(a.phone, khataReminderText(a, shopName))}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={async (ev) => {
+                        // WhatsApp Business on: the shop's number sends it; otherwise open WhatsApp with the text.
+                        ev.preventDefault();
+                        const href = ev.currentTarget.href;
+                        const r = await data.sendKhataReminder(a.accountId).catch(() => ({ sent: false }));
+                        if (r.sent) toast({ tone: 'good', text: `Reminder sent to ${a.name} on WhatsApp` });
+                        else window.open(href, '_blank', 'noopener');
+                      }}
+                    >
                       <MessageCircle className="size-4" /> WhatsApp reminder
                     </a>
                   </Button>

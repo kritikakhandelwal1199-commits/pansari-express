@@ -19,6 +19,11 @@ export default function RidersPage() {
   const [mode, setMode] = React.useState<'cash' | 'ledger' | 'pay'>('cash');
   const [method, setMethod] = React.useState<PayoutMethod>('UPI');
   const [refNo, setRefNo] = React.useState('');
+  // Stage 7: send the money by RazorpayX when it is switched on.
+  const integ = useResource(() => data.integrationStatus().catch(() => null), [data]);
+  const canSend = integ.data?.payouts.mode === 'razorpayx' && !integ.data.payouts.missing.length;
+  const [send, setSend] = React.useState(false);
+  const [dest, setDest] = React.useState({ vpa: '', ifsc: '', acct: '' });
   const isOwner = user.role === 'seller';
   const payouts = useResource(() => (cashFor && mode !== 'cash' && isOwner ? data.listPayouts(cashFor.uid) : Promise.resolve([])), [data, cashFor?.uid, mode]);
   const [amount, setAmount] = React.useState('');
@@ -48,8 +53,11 @@ export default function RidersPage() {
     setErr(null);
     try {
       const paise = toPaise(amount) ?? 0;
-      const r = await data.payRider(cashFor.uid, paise, method, refNo);
-      toast({ tone: 'good', text: `Recorded ${rs(paise)} paid to ${cashFor.name} · ${rs(r.earningsBalance)} still unpaid` });
+      const via = send && canSend && method !== 'CASH';
+      const r = via
+        ? await data.payRider(cashFor.uid, paise, method, 'RAZORPAYX', { sendVia: 'razorpayx', destination: method === 'UPI' ? { kind: 'UPI', vpa: dest.vpa.trim(), name: cashFor.name } : { kind: 'BANK', ifsc: dest.ifsc.trim().toUpperCase(), accountNumber: dest.acct.trim(), name: cashFor.name } })
+        : await data.payRider(cashFor.uid, paise, method, refNo);
+      toast({ tone: 'good', text: via ? `Sending ${rs(paise)} to ${cashFor.name} by RazorpayX — the UTR appears in a minute` : `Recorded ${rs(paise)} paid to ${cashFor.name} · ${rs(r.earningsBalance)} still unpaid` });
       setCashFor(null);
       riders.reload();
     } catch (e) {
@@ -148,14 +156,35 @@ export default function RidersPage() {
                   </Select>
                 </Field>
               </div>
-              {method !== 'CASH' ? (
+              {method !== 'CASH' && canSend ? (
+                <label className="flex items-center gap-2 text-[14px]">
+                  <input type="checkbox" checked={send} onChange={(e) => setSend(e.target.checked)} /> Send it now by RazorpayX
+                </label>
+              ) : null}
+              {method !== 'CASH' && send && canSend ? (
+                method === 'UPI' ? (
+                  <Field label="Rider's UPI id">
+                    <Input value={dest.vpa} onChange={(e) => setDest({ ...dest, vpa: e.target.value })} placeholder="name@okaxis" />
+                  </Field>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="IFSC">
+                      <Input value={dest.ifsc} onChange={(e) => setDest({ ...dest, ifsc: e.target.value.toUpperCase() })} maxLength={11} />
+                    </Field>
+                    <Field label="Account number">
+                      <Input inputMode="numeric" value={dest.acct} onChange={(e) => setDest({ ...dest, acct: e.target.value.replace(/\D/g, '') })} maxLength={18} />
+                    </Field>
+                  </div>
+                )
+              ) : null}
+              {method !== 'CASH' && !(send && canSend) ? (
                 <Field label="UPI / bank reference (UTR)">
                   <Input value={refNo} onChange={(e) => setRefNo(e.target.value)} maxLength={60} placeholder="412345678901" />
                 </Field>
               ) : null}
               {err ? <ErrorNote>{err}</ErrorNote> : null}
               <Button size="lg" variant="leaf" disabled={busy || !(toPaise(amount) ?? 0)} onClick={pay}>
-                Record payment
+                {send && canSend && method !== 'CASH' ? 'Send payment' : 'Record payment'}
               </Button>
             </>
           ) : null}
