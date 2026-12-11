@@ -21,6 +21,7 @@ Expo + Firebase + Cloudflare; 6 roles; API-hold mode with mock adapters; 4 phase
 | 4c | Rider payouts (owner records UPI/bank/cash payout → earnings down), proof-of-delivery photo (rider, viewable by customer + store), live rider tracking (rider app pings every 30 s while carrying; customer/store see distance + ETA + mini map; demo estimates position along the route), hygiene checklists (daily / cool storage °C / pest / expiry sweep; staff submit, compliance reviews, "no check today" list) — web + phone | DONE |
 | 4b | Native phone screens for every role (owner, staff picker with camera scan, rider, compliance, admin) | DONE (demo mode) |
 | 5 | Khata/udhaar (khata_accounts + khata_entries, POS "Khata" payment inside commitSale's transaction, limit check, payments, WhatsApp reminder via wa.me link, customer sees own khata by phone), owner dashboard (7-day sales, month vs last month, best sellers, khata due; phone "Today" tab), GSTR-1 JSON export (offline-tool shape), buy-again (web + phone), WhatsApp order-update links; security: PAYMENTS_MODE=off on live (COD only, no free top-ups; clients hide UPI/card via `onlinePayments`), owner phone out of repo, CodeQL + gitleaks + Dependabot | DONE (Dec 2026) |
+| 7 (Dec 2026, "complete all these") | S1 per-client branding (brand.config.json → scripts/apply-brand.mjs; new client = scripts/new-client.mjs, feature flags featureOn()); S2 returns + partial refunds (48 h, wallet refund + GST credit note netted in GSTR-1, optional restock); S3 loyalty points (1/₹100, redeem to wallet, clawback on refunds), referral (₹50 each on first delivery), wishlist, back-in-stock alerts, similar items, repeat orders (scheduled runRepeatOrders); S4 Hindi UI (shared/i18n dictionary + patterns; web DOM translator components/lang.tsx, phone Text/TextInput in components/text.tsx, हिं/EN switch); S5 suppliers/payables, purchase orders (WhatsApp send, part/full receive → FEFO batches + supplier bill), supplier payments, expenses, P&L (COGS from batch cost), Excel (own xlsx writer) + Tally XML exports, e-way bill JSON; S6 offline POS (catalogue cache + outbox, idempotent clientRef via sale_refs), weighing scale (Web Serial + weighed-label EAN-13), barcode labels (/seller/labels), attendance (GPS-checked clock in/out, owner register), rider background location (expo-task-manager); S7 integrations OFF until keys: Razorpay payment links + webhook, RazorpayX payouts, WhatsApp Cloud API, GSP IRN, store release workflow + listing + policy pages — docs/INTEGRATIONS.md | DONE (web + phone + functions + rules) |
 | 6 | Zepto/Blinkit round: festival banners + once-a-day popup (owner one-tap themes, on/off switch, auto-hide after end date), festival sale prices (percent off products/category, struck-through on shop, billed on GST invoice), coupons (flat/%/free delivery, min order, first order, per-user + total limits, hidden codes), cart quote from the server (quoteOrder), rider tips (not on invoice, go to rider earnings; COD cash includes tip), store hours + 1-hour delivery slots, ratings (order + rider, tags) with owner Ratings page, notifications (bell inbox on every app + FCM push to phones/browsers), devices (sign out one / everywhere), login history for the owner, staff idle sign-out (30 min), OTP resend timer + limits, Hinglish search (kaju=cashew…) | DONE (Dec 2026, web + phone) |
 | 4 | `/admin` (people & roles by phone, zones editor + SVG map + address check, GST/HSN master that re-rates products, listing review, audit log), `/staff` picker app (bin-sorted pick list with FEFO batch numbers, barcode/camera tick, rider assign, receive stock, shelf count), `/rider` app (KYC upload, shift, collect → start → deliver with code, COD cash + earnings), `/compliance` (KYC review, listing review, batch/whole-product recalls, audit); seller `/seller/riders` (receive COD cash) + `/seller/kyc` | DONE (web, phone-first) |
 
@@ -157,7 +158,7 @@ deploy.ps1/.cmd     Windows full deploy (Blaze): Firebase project, secrets, work
 ```bash
 npm ci
 npm run build -w @pansari/shared && npm run build -w @pansari/adapters
-npm test            # 145 tests (shared 89, adapters 9, worker 8, functions 7, web flows 32)
+npm test            # 177 tests (shared 109, adapters 13, worker 8, functions 7, web flows 40)
 npm run typecheck
 npm run dev -w @pansari/web     # NEXT_PUBLIC_DATA_MODE=demo by default; OTP 123456
 npm run test:rules              # needs Java; emulator download may be blocked in sandboxes
@@ -196,6 +197,20 @@ Mobile: `cd apps/mobile && npx tsc --noEmit && EXPO_OFFLINE=1 npx expo export --
   states — add new fields there (and to seed) rather than bumping the key.
 - Rules tests run in CI (.github/workflows/rules.yml, Java + emulators) on every rules/test change —
   23/23 green on 25 Nov 2026. Listed store_inventory rows are public by design; tests check unlisted rows.
+
+## Stage 7 notes (keep)
+- Brand: never hard-code the shop name/colours — BRAND from @pansari/shared (generated src/brand.ts) and featureOn(flag).
+- Hindi: add new UI strings to packages/shared/src/i18n/hi.ts (key = exact English). Phone screens must import
+  Text/TextInput from '@/components/text' (not react-native). Mark untranslatable web areas data-no-translate.
+- Money collections server-written: returns, credit_notes (CN counter `${vendorId}_${fy}_CN`), rewards, repeat_orders,
+  suppliers (billsTotal/paidTotal running), purchase_orders (counter `_PO`), supplier_bills, supplier_payments, expenses,
+  attendance, sale_refs, payment_sessions, webhook_events. Wishlist (users/{uid}/wishlist) + stock_alerts are client-written
+  with shape rules.
+- placeOrderFor(c, req, phone, source) is the one order-placing path (customer, repeat orders, payment webhook). The
+  public placeOrder strips `paid`; only razorpayWebhook → settleSession passes it.
+- Integrations read modes from functions/deploy/.env (PAYMENTS_MODE off|mock|razorpay, PAYOUTS_MODE off|razorpayx,
+  WHATSAPP_MODE off|cloud, IRN_MODE mock|gsp) and secrets from Secret Manager (placeholder "unset" created by deploy).
+- Scheduled functions: runRepeatOrders (15 min), expirePaymentSessions (30 min).
 
 ## Next step
 Phase 4 is done on the web (phone-first pages work in a phone browser). Remaining:
