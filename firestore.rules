@@ -480,6 +480,27 @@ service cloud.firestore {
       allow read: if (isCustomer() && !isAnon() && resource.data.uid == request.auth.uid) || isSuper();
       allow write: if false;
     }
+    // Stage 5 — the shop's books: owner reads; staff read their store's purchase orders (to receive them). Server-written.
+    match /suppliers/{id} {
+      allow read: if sellerOfVendor(resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    match /purchase_orders/{id} {
+      allow read: if sellerOfVendor(resource.data.vendorId) || staffOfStore(resource.data.storeId, resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    match /supplier_bills/{id} {
+      allow read: if sellerOfVendor(resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    match /supplier_payments/{id} {
+      allow read: if sellerOfVendor(resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    match /expenses/{id} {
+      allow read: if sellerOfVendor(resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
     match /referral_codes/{code} {
       allow read, write: if false;
     }

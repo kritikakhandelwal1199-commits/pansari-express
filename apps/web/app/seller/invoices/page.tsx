@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardTitle, EmptyState, Segmented, Skeleton, Stat, 
 import { useData, useResource } from '@/lib/data/provider';
 import { PAYMENT_LABEL } from '@/lib/labels';
 import { downloadBlob, errMsg, fmtTime, openPdf, rs } from '@/lib/utils';
+import { EwayBillButton } from '@/components/books';
 
 type Period = 'today' | 'month' | 'last' | 'fy';
 const IST = 330 * 60_000;
@@ -159,6 +160,7 @@ export default function InvoicesPage() {
                       <Button variant="ghost" size="sm" onClick={() => pdf(i.invoiceId, i.invoiceNo, 'THERMAL_80MM')} aria-label="Thermal receipt PDF">
                         <Printer className="size-4" /> 80mm
                       </Button>
+                      <EwayBillButton inv={i} />
                     </div>
                   </Td>
                 </tr>

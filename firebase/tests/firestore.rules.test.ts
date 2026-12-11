@@ -372,3 +372,27 @@ describe('Stage 3 · wishlist, alerts, rewards, repeat orders', () => {
     await assertFails(updateDoc(doc(ctx.customer(), 'users/cust1'), { loyaltyPoints: 9999, updatedAt: serverTimestamp() }));
   });
 });
+
+describe('Stage 5 · the shop books', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'suppliers/sup1'), { vendorId: 'V1', name: 'Jain', billsTotal: 0, paidTotal: 0 });
+      await setDoc(doc(db, 'purchase_orders/po1'), { vendorId: 'V1', storeId: 'S1', status: 'SENT' });
+      await setDoc(doc(db, 'supplier_bills/b1'), { vendorId: 'V1', supplierId: 'sup1', amount: 100 });
+      await setDoc(doc(db, 'expenses/e1'), { vendorId: 'V1', amount: 100 });
+    });
+  });
+  it('only the owner reads money; staff see their store POs; nobody writes from a client', async () => {
+    await assertSucceeds(getDoc(doc(ctx.seller(), 'suppliers/sup1')));
+    await assertFails(getDoc(doc(ctx.seller('V2'), 'suppliers/sup1')));
+    await assertFails(getDoc(doc(ctx.staff(['S1']), 'suppliers/sup1')));
+    await assertFails(getDoc(doc(ctx.staff(['S1']), 'expenses/e1')));
+    await assertSucceeds(getDoc(doc(ctx.staff(['S1']), 'purchase_orders/po1')));
+    await assertFails(getDoc(doc(ctx.staff(['S2']), 'purchase_orders/po1')));
+    await assertFails(getDoc(doc(ctx.customer(), 'supplier_bills/b1')));
+    await assertFails(updateDoc(doc(ctx.seller(), 'suppliers/sup1'), { paidTotal: 99999 }));
+    await assertFails(setDoc(doc(ctx.seller(), 'expenses/e2'), { vendorId: 'V1', amount: 1 }));
+    await assertFails(updateDoc(doc(ctx.staff(['S1']), 'purchase_orders/po1'), { status: 'RECEIVED' }));
+  });
+});

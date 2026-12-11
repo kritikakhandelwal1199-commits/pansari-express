@@ -69,6 +69,11 @@ export const COL = {
   rewards: 'rewards',
   stockAlerts: 'stock_alerts',
   repeatOrders: 'repeat_orders',
+  suppliers: 'suppliers',
+  purchaseOrders: 'purchase_orders',
+  supplierBills: 'supplier_bills',
+  supplierPayments: 'supplier_payments',
+  expenses: 'expenses',
   auditLogs: 'audit_logs',
   platformConfig: 'platform_config',
 } as const;

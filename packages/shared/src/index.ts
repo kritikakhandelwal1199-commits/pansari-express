@@ -32,3 +32,7 @@ export * from './brand.js';
 export * from './ops/returns.js';
 export * from './ops/loyalty.js';
 export * from './i18n/index.js';
+export * from './ops/purchase.js';
+export * from './export/xlsx.js';
+export * from './export/tally.js';
+export * from './gst/ewayBill.js';

@@ -7,6 +7,8 @@ import { Button, Card, CardTitle, Field, Input, Skeleton } from '@/components/ui
 import { useData, useResource } from '@/lib/data/provider';
 import type { ProductInfo } from '@/lib/data/types';
 import { errMsg, rs, toPaise } from '@/lib/utils';
+import { PurchaseOrders } from '@/components/books';
+import { featureOn } from '@pansari/shared';
 
 const blank = { batchNumber: '', mfgDate: '', expiryDate: '', qty: '', purchasePrice: '', mrp: '', reference: '' };
 
@@ -53,6 +55,15 @@ export default function ReceivePage() {
         <h1 className="text-2xl font-extrabold tracking-tight">Receive stock</h1>
         <p className="text-sm text-muted">{store?.name} · one line per batch on the supplier bill</p>
       </div>
+      {featureOn('purchaseOrders') ? (
+        <details className="rounded-2xl border border-line bg-surface p-3" open>
+          <summary className="cursor-pointer font-bold">Against a purchase order</summary>
+          <div className="mt-3">
+            <PurchaseOrders canEdit={false} storeId={storeId} />
+          </div>
+        </details>
+      ) : null}
+      <h2 className="mt-2 font-bold">Or receive item by item</h2>
       <Field label="Supplier bill / PO number" hint="Kept on every ledger line so you can trace the purchase.">
         <Input value={f.reference} onChange={set('reference')} placeholder="SUP-INV-4471" />
       </Field>

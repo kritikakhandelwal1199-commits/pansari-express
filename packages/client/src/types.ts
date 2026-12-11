@@ -7,7 +7,7 @@
  * Two independent sessions exist side by side: the staff session (seller portal + POS)
  * and the walk-in guest session (store QR storefront).
  */
-import type { RepeatEvery, RepeatPayment, ReturnItemInput, ReturnLine, ReturnStatus, Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
+import type { ExpenseCategory, ExpenseInput, PnlReport, PoLine, PoLineInput, PoStatus, ReceiveLineInput, SupplierInput, SupplierPayMethod, RepeatEvery, RepeatPayment, ReturnItemInput, ReturnLine, ReturnStatus, Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
 
 export interface AppUser {
   uid: string;
@@ -853,6 +853,23 @@ export interface DataClient {
   /** Places the repeat order now (same checks as a normal order); the schedule moves on. */
   runRepeatNow(repeatId: string): Promise<{ orderId: string }>;
 
+  /* stage 5: buying + books (shop owner; staff can see and receive their store's purchase orders) */
+  listSuppliers(): Promise<SupplierRow[]>;
+  saveSupplier(input: SupplierInput): Promise<SupplierRow>;
+  listPurchaseOrders(opts?: { storeId?: string; status?: PoStatus | 'OPEN' | 'ALL' }): Promise<PurchaseOrderRow[]>;
+  savePurchaseOrder(input: PurchaseOrderInput): Promise<PurchaseOrderRow>;
+  setPurchaseOrderStatus(poId: string, status: 'SENT' | 'CANCELLED'): Promise<void>;
+  /** Adds FEFO batches for what arrived and books the supplier's bill against the PO. */
+  receivePurchaseOrder(input: PoReceiveInput): Promise<{ status: PoStatus; billId: string; billAmount: number }>;
+  listSupplierBills(opts?: { supplierId?: string; fromMs?: number; toMs?: number }): Promise<SupplierBillRow[]>;
+  addSupplierBill(input: SupplierBillInput): Promise<SupplierBillRow>;
+  listSupplierPayments(opts?: { supplierId?: string; fromMs?: number; toMs?: number }): Promise<SupplierPaymentRow[]>;
+  paySupplier(input: SupplierPaymentInput): Promise<SupplierPaymentRow>;
+  listExpenses(opts: { fromMs: number; toMs: number; storeId?: string }): Promise<ExpenseRow[]>;
+  saveExpense(input: ExpenseInput): Promise<ExpenseRow>;
+  deleteExpense(expenseId: string): Promise<void>;
+  profitAndLoss(opts: { fromMs: number; toMs: number; storeId?: string }): Promise<PnlReport>;
+
   /* support (all roles) */
   createSupportTicket(input: TicketInput): Promise<{ ticketId: string }>;
   listSupportTickets(): Promise<TicketRow[]>;
@@ -908,6 +925,91 @@ export interface RepeatOrderRow extends Required<Omit<RepeatOrderInput, 'items'>
   lastRunMs: number | null;
   lastOrderId: string | null;
   lastError: string | null;
+}
+
+/* ---------------- stage 5: suppliers, purchase orders, payables, expenses, P&L ---------------- */
+export type { ExpenseCategory, ExpenseInput, PnlReport, PoLine, PoLineInput, PoStatus, ReceiveLineInput, SupplierInput, SupplierPayMethod };
+export interface SupplierRow {
+  supplierId: string;
+  name: string;
+  phone: string | null;
+  gstin: string | null;
+  stateCode: string;
+  address: string | null;
+  openingBalance: number;
+  billsTotal: number;
+  paidTotal: number;
+  /** What the shop owes now (opening + bills − payments). */
+  balance: number;
+}
+export interface PurchaseOrderInput {
+  poId?: string;
+  storeId: string;
+  supplierId: string;
+  lines: PoLineInput[];
+  expectedMs?: number | null;
+  note?: string | null;
+}
+export interface PurchaseOrderRow {
+  poId: string;
+  poNo: string;
+  storeId: string;
+  supplierId: string;
+  supplierName: string;
+  supplierPhone: string | null;
+  status: PoStatus;
+  lines: PoLine[];
+  total: number;
+  expectedMs: number | null;
+  note: string | null;
+  createdMs: number;
+}
+export interface PoReceiveInput {
+  poId: string;
+  supplierBillNo: string;
+  billDateMs: number;
+  items: ReceiveLineInput[];
+}
+export interface SupplierBillInput {
+  supplierId: string;
+  billNo: string;
+  billDateMs: number;
+  /** Bill total, GST included (paise). */
+  amount: number;
+  /** GST on the bill (input tax credit). */
+  taxAmount?: number;
+  storeId?: string | null;
+  note?: string | null;
+}
+export interface SupplierBillRow extends Required<Omit<SupplierBillInput, 'note' | 'storeId'>> {
+  billId: string;
+  supplierName: string;
+  poId: string | null;
+  poNo: string | null;
+  storeId: string | null;
+  note: string | null;
+}
+export interface SupplierPaymentInput {
+  supplierId: string;
+  amount: number;
+  method: SupplierPayMethod;
+  reference?: string | null;
+  paidMs?: number;
+}
+export interface SupplierPaymentRow {
+  paymentId: string;
+  supplierId: string;
+  supplierName: string;
+  amount: number;
+  method: SupplierPayMethod;
+  reference: string | null;
+  paidMs: number;
+}
+export interface ExpenseRow extends ExpenseInput {
+  expenseId: string;
+  storeId: string | null;
+  note: string | null;
+  gstAmount: number;
 }
 
 export class DataError extends Error {

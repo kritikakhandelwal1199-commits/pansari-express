@@ -45,7 +45,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions }
 import { connectStorageEmulator, getDownloadURL, getStorage, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
 import { deliveredAtMs, type ReturnStatus, bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
-import type { RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
+import type { SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, PnlReport, SupplierInput, ExpenseInput, PoStatus, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
 import { DataError } from './types';
 
 export interface FirebaseClientConfig {
@@ -1165,6 +1165,105 @@ export class FirebaseDataClient implements DataClient {
   }
   async runRepeatNow(repeatId: string) {
     return this.call<{ repeatId: string }, { orderId: string }>(this.staff, 'runRepeatNow')({ repeatId });
+  }
+
+  /* ---------------------------------------------- stage 5 · suppliers, POs, payables, expenses, P&L */
+  private vendorId() {
+    const v = this.user().vendorId;
+    if (!v) throw new DataError('Not attached to a business', 'PERMISSION_DENIED');
+    return v;
+  }
+  private supplierFrom(id: string, d: DocumentData): SupplierRow {
+    const opening = Number(d.openingBalance ?? 0);
+    const bills = Number(d.billsTotal ?? 0);
+    const paid = Number(d.paidTotal ?? 0);
+    return { supplierId: id, name: String(d.name), phone: d.phone ?? null, gstin: d.gstin ?? null, stateCode: String(d.stateCode ?? '08'), address: d.address ?? null, openingBalance: opening, billsTotal: bills, paidTotal: paid, balance: opening + bills - paid };
+  }
+  async listSuppliers() {
+    const snap = await getDocs(query(collection(this.staff.db, COL.suppliers), where('vendorId', '==', this.vendorId()), limit(500)));
+    return snap.docs.map((d) => this.supplierFrom(d.id, d.data())).sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+  }
+  async saveSupplier(input: SupplierInput) {
+    const out = await this.call<SupplierInput, { supplierId: string }>(this.staff, 'saveSupplier')(input);
+    const s = await getDoc(doc(this.staff.db, COL.suppliers, out.supplierId));
+    return this.supplierFrom(s.id, s.data() ?? {});
+  }
+  private poFrom(id: string, d: DocumentData): PurchaseOrderRow {
+    const lines = (d.lines as PurchaseOrderRow['lines']) ?? [];
+    return { poId: id, poNo: String(d.poNo), storeId: String(d.storeId), supplierId: String(d.supplierId), supplierName: String(d.supplierName ?? ''), supplierPhone: d.supplierPhone ?? null, status: d.status, lines, total: lines.reduce((a, l) => a + l.qty * l.rate, 0), expectedMs: d.expectedMs ?? null, note: d.note ?? null, createdMs: ms(d.createdAt) ?? 0 };
+  }
+  async listPurchaseOrders(opts: { storeId?: string; status?: PoStatus | 'OPEN' | 'ALL' } = {}) {
+    const u = this.user();
+    const filters = [where('vendorId', '==', this.vendorId())];
+    if (opts.storeId) filters.push(where('storeId', '==', opts.storeId));
+    else if (u.role === 'staff') filters.push(where('storeId', 'in', (u.storeIds ?? ['-']).slice(0, 10)));
+    if (opts.status === 'OPEN') filters.push(where('status', 'in', ['DRAFT', 'SENT', 'PARTIAL']));
+    else if (opts.status && opts.status !== 'ALL') filters.push(where('status', '==', opts.status));
+    const snap = await getDocs(query(collection(this.staff.db, COL.purchaseOrders), ...filters, orderBy('createdAt', 'desc'), limit(200)));
+    return snap.docs.map((d) => this.poFrom(d.id, d.data()));
+  }
+  async savePurchaseOrder(input: PurchaseOrderInput) {
+    const out = await this.call<PurchaseOrderInput, { poId: string }>(this.staff, 'savePurchaseOrder')(input);
+    const s = await getDoc(doc(this.staff.db, COL.purchaseOrders, out.poId));
+    return this.poFrom(s.id, s.data() ?? {});
+  }
+  async setPurchaseOrderStatus(poId: string, status: 'SENT' | 'CANCELLED') {
+    await this.call<{ poId: string; status: string }, { ok: true }>(this.staff, 'setPurchaseOrderStatus')({ poId, status });
+  }
+  async receivePurchaseOrder(input: PoReceiveInput) {
+    return this.call<PoReceiveInput, { status: PoStatus; billId: string; billAmount: number }>(this.staff, 'receivePurchaseOrder')(input);
+  }
+  private range(field: string, opts: { fromMs?: number; toMs?: number }) {
+    const f = [] as ReturnType<typeof where>[];
+    if (opts.fromMs !== undefined) f.push(where(field, '>=', opts.fromMs));
+    if (opts.toMs !== undefined) f.push(where(field, '<=', opts.toMs));
+    return f;
+  }
+  async listSupplierBills(opts: { supplierId?: string; fromMs?: number; toMs?: number } = {}) {
+    const f = [where('vendorId', '==', this.vendorId()), ...(opts.supplierId ? [where('supplierId', '==', opts.supplierId)] : []), ...this.range('billDateMs', opts)];
+    const snap = await getDocs(query(collection(this.staff.db, COL.supplierBills), ...f, orderBy('billDateMs', 'desc'), limit(500)));
+    return snap.docs.map((d) => {
+      const x = d.data();
+      return { billId: d.id, supplierId: x.supplierId, supplierName: x.supplierName ?? '', billNo: x.billNo, billDateMs: x.billDateMs, amount: x.amount, taxAmount: x.taxAmount ?? 0, poId: x.poId ?? null, poNo: x.poNo ?? null, storeId: x.storeId ?? null, note: x.note ?? null } as SupplierBillRow;
+    });
+  }
+  async addSupplierBill(input: SupplierBillInput) {
+    const out = await this.call<SupplierBillInput, { billId: string }>(this.staff, 'addSupplierBill')(input);
+    return (await this.listSupplierBills({ supplierId: input.supplierId })).find((b) => b.billId === out.billId)!;
+  }
+  async listSupplierPayments(opts: { supplierId?: string; fromMs?: number; toMs?: number } = {}) {
+    const f = [where('vendorId', '==', this.vendorId()), ...(opts.supplierId ? [where('supplierId', '==', opts.supplierId)] : []), ...this.range('paidMs', opts)];
+    const snap = await getDocs(query(collection(this.staff.db, COL.supplierPayments), ...f, orderBy('paidMs', 'desc'), limit(500)));
+    return snap.docs.map((d) => {
+      const x = d.data();
+      return { paymentId: d.id, supplierId: x.supplierId, supplierName: x.supplierName ?? '', amount: x.amount, method: x.method, reference: x.reference ?? null, paidMs: x.paidMs } as SupplierPaymentRow;
+    });
+  }
+  async paySupplier(input: SupplierPaymentInput) {
+    const out = await this.call<SupplierPaymentInput, { paymentId: string }>(this.staff, 'paySupplier')(input);
+    return (await this.listSupplierPayments({ supplierId: input.supplierId })).find((p) => p.paymentId === out.paymentId)!;
+  }
+  async listExpenses(opts: { fromMs: number; toMs: number; storeId?: string }) {
+    const f = [where('vendorId', '==', this.vendorId()), ...this.range('dateMs', opts)];
+    const snap = await getDocs(query(collection(this.staff.db, COL.expenses), ...f, orderBy('dateMs', 'desc'), limit(1000)));
+    return snap.docs
+      .map((d) => {
+        const x = d.data();
+        return { expenseId: d.id, storeId: x.storeId ?? null, category: x.category, amount: x.amount, gstAmount: x.gstAmount ?? 0, dateMs: x.dateMs, note: x.note ?? null, paidBy: x.paidBy } as ExpenseRow;
+      })
+      .filter((e) => !opts.storeId || !e.storeId || e.storeId === opts.storeId);
+  }
+  async saveExpense(input: ExpenseInput) {
+    const out = await this.call<ExpenseInput, { expenseId: string }>(this.staff, 'saveExpense')(input);
+    const s = await getDoc(doc(this.staff.db, COL.expenses, out.expenseId));
+    const x = s.data() ?? {};
+    return { expenseId: s.id, storeId: x.storeId ?? null, category: x.category, amount: x.amount, gstAmount: x.gstAmount ?? 0, dateMs: x.dateMs, note: x.note ?? null, paidBy: x.paidBy } as ExpenseRow;
+  }
+  async deleteExpense(expenseId: string) {
+    await this.call<{ expenseId: string }, { ok: true }>(this.staff, 'deleteExpense')({ expenseId });
+  }
+  async profitAndLoss(opts: { fromMs: number; toMs: number; storeId?: string }) {
+    return this.call<typeof opts, PnlReport>(this.staff, 'profitAndLoss')(opts);
   }
 
   /* ---------------------------------------------- Phase 6 · notifications */

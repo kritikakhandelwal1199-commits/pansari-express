@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { Button } from '@/components/ui';
+import { featureOn } from '@pansari/shared';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '@/components/text';
 import { router, useFocusEffect } from 'expo-router';
@@ -34,6 +36,7 @@ export default function Today() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={inv.loading} onRefresh={() => (inv.reload(), stock.reload(), khata.reload())} />}>
+      {featureOn('expenses') ? <Button variant="outline" title="Money: profit, expenses, suppliers ›" onPress={() => router.push('/owner/money')} /> : null}
       <Pressable onPress={() => router.push('/offers')} className="flex-row items-center justify-between rounded-2xl bg-kum p-4">
         <View className="flex-1">
           <Text className="text-[16px] font-extrabold text-white">Offers & festivals</Text>

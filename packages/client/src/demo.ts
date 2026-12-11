@@ -134,10 +134,11 @@ import {
   type DeviceInfo,
   type StoreHours,
 } from '@pansari/shared';
+import { PurchaseError, validateSupplier, validatePoLines, planPoReceive, poNumber, poTotal, validateBill, validatePayment, validateExpense, computePnl, gstInside, type PoStatus, type PoLine, type SupplierInput, type ExpenseInput } from '@pansari/shared';
 import { RewardError, LOYALTY, REFERRAL, goodsValue, pointsFor, pointsClawback, planRedeem, referralCodeFor, normaliseReferralCode, checkReferral, nextRepeatRun, advanceRepeat, validateRepeat, rewardTexts, type RepeatEvery, storeOpenAt, deliverySlots } from '@pansari/shared';
 import { BRAND, ReturnError, planReturnRequest, creditNoteComputation, planReturnRestock, creditNotePrefix, deliveredAtMs, storeReturnNotif, customerReturnNotif, type ReturnLine, type ReturnStatus } from '@pansari/shared';
 import { LocalGeoProvider, MockGstProvider } from '@pansari/adapters';
-import type { RewardEntry, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
+import type { SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, RewardEntry, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
 import { DataError } from './types';
 
 const KEY = 'pansari-demo-v3';
@@ -294,6 +295,14 @@ interface State {
   wishlist?: Record<string, string[]>;
   stockAlerts?: { uid: string; storeId: string; productId: string }[];
   repeats?: RepeatRec[];
+  /* stage 5 */
+  books?: {
+    suppliers: (Omit<SupplierRow, 'balance' | 'billsTotal' | 'paidTotal'> & { vendorId: string })[];
+    pos: (Omit<PurchaseOrderRow, 'supplierName' | 'supplierPhone' | 'total'> & { vendorId: string })[];
+    bills: (Omit<SupplierBillRow, 'supplierName'> & { vendorId: string })[];
+    payments: (Omit<SupplierPaymentRow, 'supplierName'> & { vendorId: string })[];
+    expenses: (ExpenseRow & { vendorId: string })[];
+  };
   /* Phase 6 */
   promos?: { banners: Banner[]; sales: SaleEvent[]; coupons: Coupon[]; couponUses: Record<string, number> };
   notifs?: Notif[];
@@ -402,6 +411,19 @@ function migrate(st: State, now = Date.now()): State {
   st.wishlist ??= {};
   st.stockAlerts ??= [];
   st.repeats ??= [];
+  st.books ??= {
+    suppliers: [
+      { supplierId: 'sup-jain', vendorId: 'V1', name: 'Jain Dry Fruits, Kishanpole', phone: '+919829011111', gstin: null, stateCode: '08', address: 'Kishanpole Bazaar, Jaipur 302001', openingBalance: 1_250_000 },
+      { supplierId: 'sup-gandhi', vendorId: 'V1', name: 'Gandhi Pooja Bhandar', phone: '+919829022222', gstin: null, stateCode: '08', address: 'Tripolia Bazaar, Jaipur 302002', openingBalance: 0 },
+    ],
+    pos: [],
+    bills: [],
+    payments: [],
+    expenses: [
+      { expenseId: 'ex-rent', vendorId: 'V1', storeId: 'S1', category: 'RENT', amount: 2_500_000, gstAmount: 0, dateMs: now - 5 * 86_400_000, note: 'Shop rent, Johari Bazaar', paidBy: 'BANK' },
+      { expenseId: 'ex-power', vendorId: 'V1', storeId: 'S1', category: 'ELECTRICITY', amount: 412_000, gstAmount: 0, dateMs: now - 3 * 86_400_000, note: 'JVVNL bill', paidBy: 'UPI' },
+    ],
+  };
   st.riders ??= {};
   st.kyc ??= [];
   st.vendorKyc ??= {};
@@ -493,7 +515,7 @@ function wrap(e: unknown): never {
   if (e instanceof DataError) throw e;
   if (e instanceof StockError) throw new DataError(e.message, e.code, { productId: e.productId, available: e.available });
   if (e instanceof GstValidationError) throw new DataError(e.message, 'GST_INVALID');
-  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError || e instanceof ReturnError || e instanceof RewardError) throw new DataError(e.message, e.code);
+  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError || e instanceof ReturnError || e instanceof RewardError || e instanceof PurchaseError) throw new DataError(e.message, e.code);
   if (e instanceof TokenError) throw new DataError(e.code === 'EXPIRED' ? 'This QR code has expired' : 'This QR code is not genuine', `QR_${e.code}`);
   throw e;
 }
@@ -1849,6 +1871,210 @@ export class DemoDataClient implements DataClient {
     const r = this.myRepeat(repeatId);
     const orderId = await this.runRepeat(r, Date.now());
     return { orderId: orderId! };
+  }
+
+  /* -------------------------------------------------- stage 5 · suppliers, POs, payables, expenses, P&L */
+  private owner() {
+    const u = this.me();
+    if (u.role !== 'seller' || !u.vendorId) throw new DataError('Only the shop owner can do this', 'PERMISSION_DENIED');
+    return { u, vendorId: u.vendorId };
+  }
+  private supplierRow(sp: NonNullable<State['books']>['suppliers'][number]): SupplierRow {
+    const b = this.st.books!;
+    const billsTotal = b.bills.filter((x) => x.supplierId === sp.supplierId).reduce((a, x) => a + x.amount, 0);
+    const paidTotal = b.payments.filter((x) => x.supplierId === sp.supplierId).reduce((a, x) => a + x.amount, 0);
+    const { vendorId: _v, ...rest } = sp;
+    return { ...rest, billsTotal, paidTotal, balance: sp.openingBalance + billsTotal - paidTotal };
+  }
+  private supplierName(id: string) {
+    return this.st.books!.suppliers.find((x) => x.supplierId === id)?.name ?? id;
+  }
+  async listSuppliers() {
+    const { vendorId } = this.owner();
+    return this.st.books!.suppliers.filter((x) => x.vendorId === vendorId).map((x) => this.supplierRow(x)).sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+  }
+  async saveSupplier(i: SupplierInput) {
+    const { u, vendorId } = this.owner();
+    let v: ReturnType<typeof validateSupplier>;
+    try {
+      v = validateSupplier(i);
+    } catch (e) {
+      wrap(e);
+    }
+    const list = this.st.books!.suppliers;
+    const ex = i.supplierId ? list.find((x) => x.supplierId === i.supplierId && x.vendorId === vendorId) : undefined;
+    if (i.supplierId && !ex) throw new DataError('Supplier not found');
+    if (!ex && list.some((x) => x.vendorId === vendorId && x.name.toLowerCase() === v!.name.toLowerCase())) throw new DataError('A supplier with this name already exists');
+    const rec = { supplierId: ex?.supplierId ?? this.id('sup-'), vendorId, ...v! };
+    if (ex) Object.assign(ex, rec);
+    else list.push(rec);
+    this.audit(u, ex ? 'supplier.update' : 'supplier.create', 'suppliers', rec.supplierId, null, { name: rec.name });
+    this.save();
+    return this.supplierRow(ex ?? rec);
+  }
+  private poRow(p: NonNullable<State['books']>['pos'][number]): PurchaseOrderRow {
+    const sp = this.st.books!.suppliers.find((x) => x.supplierId === p.supplierId);
+    const { vendorId: _v, ...rest } = p;
+    return { ...rest, lines: p.lines.map((l) => ({ ...l })), supplierName: sp?.name ?? p.supplierId, supplierPhone: sp?.phone ?? null, total: poTotal(p.lines) };
+  }
+  async listPurchaseOrders(opts: { storeId?: string; status?: PoStatus | 'OPEN' | 'ALL' } = {}) {
+    const u = this.me();
+    const v = this.vendorOf(u);
+    return this.st.books!.pos
+      .filter((p) => p.vendorId === v && (!opts.storeId || p.storeId === opts.storeId) && (u.role !== 'staff' || u.storeIds?.includes(p.storeId)))
+      .filter((p) => !opts.status || opts.status === 'ALL' || (opts.status === 'OPEN' ? ['DRAFT', 'SENT', 'PARTIAL'].includes(p.status) : p.status === opts.status))
+      .sort((a, b) => b.createdMs - a.createdMs)
+      .map((p) => this.poRow(p));
+  }
+  async savePurchaseOrder(i: PurchaseOrderInput) {
+    const { u, vendorId } = this.owner();
+    this.requireOperator(i.storeId, true);
+    if (!this.st.books!.suppliers.some((x) => x.supplierId === i.supplierId && x.vendorId === vendorId)) throw new DataError('Choose a supplier');
+    let lines: PoLine[];
+    try {
+      lines = validatePoLines(i.lines.map((l) => ({ ...l, name: this.st.products[l.productId]?.name ?? l.name })));
+    } catch (e) {
+      wrap(e);
+    }
+    for (const l of lines!) if (!this.st.products[l.productId]) throw new DataError('Product not found');
+    const list = this.st.books!.pos;
+    const ex = i.poId ? list.find((p) => p.poId === i.poId && p.vendorId === vendorId) : undefined;
+    if (i.poId && !ex) throw new DataError('Purchase order not found');
+    if (ex && ex.status !== 'DRAFT') throw new DataError('Only a draft order can be changed');
+    let poNo = ex?.poNo;
+    if (!poNo) {
+      const fy = financialYear(new Date());
+      const key = `${vendorId}_${fy}_PO`;
+      const seq = (this.st.counters[key] ?? 0) + 1;
+      this.st.counters[key] = seq;
+      poNo = poNumber(fy, seq);
+    }
+    const rec = { poId: ex?.poId ?? this.id('po-'), poNo, vendorId, storeId: i.storeId, supplierId: i.supplierId, status: 'DRAFT' as PoStatus, lines: lines!, expectedMs: i.expectedMs ?? null, note: i.note?.trim().slice(0, 200) || null, createdMs: ex?.createdMs ?? Date.now() };
+    if (ex) Object.assign(ex, rec);
+    else list.push(rec);
+    this.audit(u, 'po.save', 'purchase_orders', rec.poId, null, { poNo, total: poTotal(rec.lines) });
+    this.save();
+    return this.poRow(ex ?? rec);
+  }
+  async setPurchaseOrderStatus(poId: string, status: 'SENT' | 'CANCELLED') {
+    const { u, vendorId } = this.owner();
+    const p = this.st.books!.pos.find((x) => x.poId === poId && x.vendorId === vendorId);
+    if (!p) throw new DataError('Purchase order not found');
+    if (status === 'SENT' && p.status !== 'DRAFT') throw new DataError('Already sent');
+    if (status === 'CANCELLED' && !['DRAFT', 'SENT'].includes(p.status)) throw new DataError('Part of this order has arrived — it cannot be cancelled');
+    p.status = status;
+    this.audit(u, `po.${status.toLowerCase()}`, 'purchase_orders', poId, null, { poNo: p.poNo });
+    this.save();
+  }
+  async receivePurchaseOrder(i: PoReceiveInput) {
+    const u = this.me();
+    const p = this.st.books!.pos.find((x) => x.poId === i.poId);
+    if (!p) throw new DataError('Purchase order not found');
+    this.requireOperator(p.storeId);
+    let plan: ReturnType<typeof planPoReceive>;
+    try {
+      plan = planPoReceive(p, i.items);
+      validateBill({ billNo: i.supplierBillNo, amount: plan.billAmount || 1, billDateMs: i.billDateMs });
+    } catch (e) {
+      wrap(e);
+    }
+    for (const r of plan!.receipts) await this.inwardStock({ storeId: p.storeId, productId: r.productId, batchNumber: r.batchNumber, mfgDate: r.mfgDate ?? null, expiryDate: r.expiryDate ?? null, qty: r.qty, purchasePrice: r.rate, mrp: r.mrp, reference: p.poNo });
+    p.lines = plan!.lines;
+    p.status = plan!.status;
+    const tax = plan!.receipts.reduce((a, r) => a + gstInside(r.qty * r.rate, this.st.products[r.productId]?.gstSlab ?? 0), 0);
+    const bill = { billId: this.id('sb-'), vendorId: p.vendorId, supplierId: p.supplierId, billNo: i.supplierBillNo.trim().slice(0, 30), billDateMs: i.billDateMs, amount: plan!.billAmount, taxAmount: tax, poId: p.poId, poNo: p.poNo, storeId: p.storeId, note: null };
+    this.st.books!.bills.unshift(bill);
+    this.audit(u, 'po.receive', 'purchase_orders', p.poId, null, { poNo: p.poNo, billNo: bill.billNo, amount: bill.amount, status: p.status });
+    this.save();
+    return { status: p.status, billId: bill.billId, billAmount: bill.amount };
+  }
+  async listSupplierBills(opts: { supplierId?: string; fromMs?: number; toMs?: number } = {}) {
+    const { vendorId } = this.owner();
+    return this.st.books!.bills
+      .filter((b) => b.vendorId === vendorId && (!opts.supplierId || b.supplierId === opts.supplierId) && b.billDateMs >= (opts.fromMs ?? 0) && b.billDateMs <= (opts.toMs ?? Infinity))
+      .map(({ vendorId: _v, ...b }) => ({ ...b, supplierName: this.supplierName(b.supplierId) }));
+  }
+  async addSupplierBill(i: SupplierBillInput) {
+    const { u, vendorId } = this.owner();
+    try {
+      validateBill(i);
+    } catch (e) {
+      wrap(e);
+    }
+    if (!this.st.books!.suppliers.some((x) => x.supplierId === i.supplierId && x.vendorId === vendorId)) throw new DataError('Choose a supplier');
+    if (this.st.books!.bills.some((b) => b.supplierId === i.supplierId && b.billNo.toLowerCase() === i.billNo.trim().toLowerCase())) throw new DataError('This bill number is already entered for this supplier');
+    const bill = { billId: this.id('sb-'), vendorId, supplierId: i.supplierId, billNo: i.billNo.trim().slice(0, 30), billDateMs: i.billDateMs, amount: i.amount, taxAmount: i.taxAmount ?? 0, poId: null, poNo: null, storeId: i.storeId ?? null, note: i.note?.trim().slice(0, 200) || null };
+    this.st.books!.bills.unshift(bill);
+    this.audit(u, 'supplier.bill', 'supplier_bills', bill.billId, null, { amount: bill.amount });
+    this.save();
+    const { vendorId: _v, ...b } = bill;
+    return { ...b, supplierName: this.supplierName(b.supplierId) };
+  }
+  async listSupplierPayments(opts: { supplierId?: string; fromMs?: number; toMs?: number } = {}) {
+    const { vendorId } = this.owner();
+    return this.st.books!.payments
+      .filter((p) => p.vendorId === vendorId && (!opts.supplierId || p.supplierId === opts.supplierId) && p.paidMs >= (opts.fromMs ?? 0) && p.paidMs <= (opts.toMs ?? Infinity))
+      .map(({ vendorId: _v, ...p }) => ({ ...p, supplierName: this.supplierName(p.supplierId) }));
+  }
+  async paySupplier(i: SupplierPaymentInput) {
+    const { u, vendorId } = this.owner();
+    try {
+      validatePayment(i);
+    } catch (e) {
+      wrap(e);
+    }
+    if (!this.st.books!.suppliers.some((x) => x.supplierId === i.supplierId && x.vendorId === vendorId)) throw new DataError('Choose a supplier');
+    const p = { paymentId: this.id('sp-'), vendorId, supplierId: i.supplierId, amount: i.amount, method: i.method, reference: i.reference?.trim().slice(0, 40) || null, paidMs: i.paidMs ?? Date.now() };
+    this.st.books!.payments.unshift(p);
+    this.audit(u, 'supplier.pay', 'supplier_payments', p.paymentId, null, { amount: p.amount, method: p.method });
+    this.save();
+    const { vendorId: _v, ...row } = p;
+    return { ...row, supplierName: this.supplierName(p.supplierId) };
+  }
+  async listExpenses(opts: { fromMs: number; toMs: number; storeId?: string }) {
+    const { vendorId } = this.owner();
+    return this.st.books!.expenses
+      .filter((e) => e.vendorId === vendorId && e.dateMs >= opts.fromMs && e.dateMs <= opts.toMs && (!opts.storeId || e.storeId === opts.storeId))
+      .sort((a, b) => b.dateMs - a.dateMs)
+      .map(({ vendorId: _v, ...e }) => e);
+  }
+  async saveExpense(i: ExpenseInput) {
+    const { u, vendorId } = this.owner();
+    try {
+      validateExpense(i);
+    } catch (e) {
+      wrap(e);
+    }
+    const list = this.st.books!.expenses;
+    const ex = i.expenseId ? list.find((x) => x.expenseId === i.expenseId && x.vendorId === vendorId) : undefined;
+    const rec = { expenseId: ex?.expenseId ?? this.id('ex-'), vendorId, storeId: i.storeId ?? null, category: i.category, amount: i.amount, gstAmount: i.gstAmount ?? 0, dateMs: i.dateMs, note: i.note?.trim().slice(0, 200) || null, paidBy: i.paidBy };
+    if (ex) Object.assign(ex, rec);
+    else list.unshift(rec);
+    this.audit(u, 'expense.save', 'expenses', rec.expenseId, null, { category: rec.category, amount: rec.amount });
+    this.save();
+    const { vendorId: _v, ...row } = rec;
+    return row;
+  }
+  async deleteExpense(expenseId: string) {
+    const { u, vendorId } = this.owner();
+    const before = this.st.books!.expenses.length;
+    this.st.books!.expenses = this.st.books!.expenses.filter((x) => !(x.expenseId === expenseId && x.vendorId === vendorId));
+    if (this.st.books!.expenses.length === before) throw new DataError('Expense not found');
+    this.audit(u, 'expense.delete', 'expenses', expenseId, null, null);
+    this.save();
+  }
+  async profitAndLoss(opts: { fromMs: number; toMs: number; storeId?: string }) {
+    const { vendorId } = this.owner();
+    const inStore = (sid: string) => this.store(sid).vendorId === vendorId && (!opts.storeId || sid === opts.storeId);
+    const docs = [
+      ...this.st.invoices.filter((x) => inStore(x.storeId) && x.issuedMs >= opts.fromMs && x.issuedMs <= opts.toMs).map((x) => ({ taxable: x.computation.totals.taxable, tax: x.computation.totals.totalTax })),
+      ...this.st.creditNotes.filter((x) => inStore(x.storeId) && x.issuedMs >= opts.fromMs && x.issuedMs <= opts.toMs).map((x) => ({ taxable: x.computation.totals.taxable, tax: x.computation.totals.totalTax, creditNote: true })),
+    ];
+    const movements = this.st.ledger
+      .filter((l) => inStore(l.storeId) && l.atMs >= opts.fromMs && l.atMs <= opts.toMs && l.batchId)
+      .map((l) => ({ movement: l.movement, qtyDelta: l.qtyDelta, purchasePrice: this.st.batches[inventoryDocId(l.storeId, l.productId)]?.find((b) => b.batchId === l.batchId)?.purchasePrice ?? 0, gstSlab: this.st.products[l.productId]?.gstSlab ?? 0 }));
+    const expenses = this.st.books!.expenses.filter((e) => e.vendorId === vendorId && e.dateMs >= opts.fromMs && e.dateMs <= opts.toMs && (!opts.storeId || !e.storeId || e.storeId === opts.storeId));
+    return computePnl({ documents: docs, movements, expenses });
   }
 
   /* -------------------------------------------------- Phase 4 · helpers */
