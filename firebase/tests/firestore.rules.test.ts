@@ -314,3 +314,28 @@ describe('Phase 6 · offers, ratings, notifications, devices', () => {
     await assertFails(getDoc(doc(ctx.staff(['S1']), 'audit_logs/l1')));
   });
 });
+
+describe('Returns · refunds and credit notes', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'returns/r1'), { vendorId: 'V1', storeId: 'S1', orderId: 'o1', customerUid: 'cust1', status: 'REQUESTED', refund: 5000 });
+      await setDoc(doc(db, 'credit_notes/c1'), { vendorId: 'V1', storeId: 'S1', orderId: 'o1', customerUid: 'cust1', grandTotal: 5000 });
+    });
+  });
+  it('the customer and the store read them; others do not', async () => {
+    await assertSucceeds(getDocs(query(collection(ctx.customer(), 'returns'), where('customerUid', '==', 'cust1'))));
+    await assertFails(getDoc(doc(ctx.customer('cust2'), 'returns/r1')));
+    await assertSucceeds(getDocs(query(collection(ctx.staff(['S1']), 'returns'), where('vendorId', '==', 'V1'), where('storeId', '==', 'S1'))));
+    await assertFails(getDoc(doc(ctx.staff(['S2']), 'returns/r1')));
+    await assertFails(getDoc(doc(ctx.seller('V2'), 'credit_notes/c1')));
+    await assertSucceeds(getDoc(doc(ctx.seller(), 'credit_notes/c1')));
+    await assertSucceeds(getDoc(doc(ctx.customer(), 'credit_notes/c1')));
+    await assertFails(getDoc(doc(ctx.rider(), 'credit_notes/c1')));
+  });
+  it('nobody approves a return or writes a credit note from a client', async () => {
+    await assertFails(updateDoc(doc(ctx.seller(), 'returns/r1'), { status: 'APPROVED' }));
+    await assertFails(setDoc(doc(ctx.customer(), 'returns/r2'), { vendorId: 'V1', storeId: 'S1', customerUid: 'cust1', refund: 999999 }));
+    await assertFails(setDoc(doc(ctx.seller(), 'credit_notes/c2'), { vendorId: 'V1', grandTotal: 1 }));
+  });
+});

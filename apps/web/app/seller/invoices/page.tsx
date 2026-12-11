@@ -49,9 +49,18 @@ export default function InvoicesPage() {
   const r = range(period);
   const invoices = useResource(() => data.listInvoices({ fromMs: r.from, toMs: r.to }), [data, period]);
   const list = invoices.data ?? [];
+  const notes = useResource(() => data.listCreditNotes({ fromMs: r.from, toMs: r.to }), [data, period]);
+  const cns = notes.data ?? [];
   const summary = React.useMemo(
-    () => summarizeGstr1(list.map((i) => ({ invoiceNo: i.invoiceNo, issuedMs: i.issuedMs, kind: i.kind, buyerGstin: i.buyer.gstin, placeOfSupplyStateCode: i.buyer.placeOfSupplyStateCode, computation: i.computation })), { fromMs: r.from, toMs: r.to, b2clThreshold: B2CL_THRESHOLD }),
-    [list, r.from, r.to],
+    () =>
+      summarizeGstr1(
+        [
+          ...list.map((i) => ({ invoiceNo: i.invoiceNo, issuedMs: i.issuedMs, kind: i.kind, buyerGstin: i.buyer.gstin, placeOfSupplyStateCode: i.buyer.placeOfSupplyStateCode, computation: i.computation })),
+          ...cns.map((c) => ({ invoiceNo: c.creditNoteNo, issuedMs: c.issuedMs, kind: 'B2C' as const, buyerGstin: null, placeOfSupplyStateCode: c.buyer.placeOfSupplyStateCode, computation: c.computation, creditNote: true })),
+        ],
+        { fromMs: r.from, toMs: r.to, b2clThreshold: B2CL_THRESHOLD },
+      ),
+    [list, cns, r.from, r.to],
   );
   const storeName = (id: string) => stores.find((s) => s.storeId === id)?.name ?? id;
 
@@ -159,6 +168,34 @@ export default function InvoicesPage() {
         )
       ) : null}
 
+      {!invoices.loading && !invoices.error && tab === 'bills' && cns.length ? (
+        <Card className="mt-4 grid gap-2">
+          <CardTitle>Credit notes for returns · {cns.length}</CardTitle>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Credit note</Th>
+                <Th>Date</Th>
+                <Th>Against invoice</Th>
+                <Th>Store</Th>
+                <Th className="text-right">Refund</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {cns.map((c) => (
+                <tr key={c.creditNoteId}>
+                  <Td className="num font-semibold">{c.creditNoteNo}</Td>
+                  <Td>{fmtTime(c.issuedMs)}</Td>
+                  <Td className="num">{c.invoiceNo ?? '—'}</Td>
+                  <Td>{storeName(c.storeId)}</Td>
+                  <Td className="num text-right">{rs(c.grandTotal)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+      ) : null}
+
       {!invoices.loading && !invoices.error && tab === 'gstr1' ? <Gstr1View s={summary} /> : null}
     </>
   );
@@ -179,6 +216,11 @@ function Gstr1View({ s }: { s: Gstr1Summary }) {
             'No invoices in this period.'
           )}
         </p>
+        {s.creditNotes.issued ? (
+          <p className="mt-1 text-[15px]">
+            Credit notes <b className="num">{s.creditNotes.from}</b> to <b className="num">{s.creditNotes.to}</b> · {s.creditNotes.issued} issued · {rs(s.creditNotes.value)} (netted off Table 7 and the HSN summary)
+          </p>
+        ) : null}
       </Card>
       <Card>
         <CardTitle>B2B invoices (Table 4A) · {s.b2b.length}</CardTitle>

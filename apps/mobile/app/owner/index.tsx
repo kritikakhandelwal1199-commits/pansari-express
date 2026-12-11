@@ -3,6 +3,7 @@ import { Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { nextForwardStatus, operatorCanCancel, orderUpdateText, riderHasPicked, whatsappLink, type OrderStatus } from '@pansari/shared';
 import type { OrderRow } from '@pansari/client';
+import { featureOn } from '@pansari/shared';
 import { PodPhoto, RiderPicker, RiderTracker } from '@/components/ops';
 import { Empty, fmtTime, Seg, Sheet, StoreSwitch, useStore, Who } from '@/components/role';
 import { Badge, Button, Card, ErrorText, Field, rs } from '@/components/ui';
@@ -24,11 +25,12 @@ export default function OwnerOrders() {
   const [show, setShow] = React.useState<'open' | 'all'>('open');
   const orders = useResource(() => (storeId ? client.listOnlineOrders(storeId, { includeClosed: show === 'all' }) : Promise.resolve([])), [client, storeId, show]);
   const recalls = useResource(() => client.listRecalls(), [client]);
+  const returns = useResource(() => (storeId && featureOn('returns') ? client.listReturns({ storeId, status: 'REQUESTED' }) : Promise.resolve([])), [client, storeId]);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
   const [sheet, setSheet] = React.useState<{ o: OrderRow; kind: 'otp' | 'cancel' } | null>(null);
   const [text, setText] = React.useState('');
-  useFocusEffect(React.useCallback(() => orders.reload(), [])); // eslint-disable-line react-hooks/exhaustive-deps
+  useFocusEffect(React.useCallback(() => { orders.reload(); returns.reload(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function move(o: OrderRow, to: OrderStatus, opts: { otp?: string; reason?: string } = {}) {
     setBusy(o.orderId);
@@ -58,6 +60,7 @@ export default function OwnerOrders() {
           <Text className="text-sm text-ink">{r.productName} · {r.batchNumbers.length ? `batch ${r.batchNumbers.join(', ')}` : 'all batches'} — {r.reason}</Text>
         </View>
       ))}
+      {returns.data?.length ? <Button variant="outline" title={`${returns.data.length} return request${returns.data.length === 1 ? '' : 's'} waiting`} onPress={() => router.push('/owner/returns')} /> : null}
       <Seg value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />
       <Button variant="outline" title="Open staff tools (pick, receive, count)" onPress={() => router.push('/staff')} />
       {!sheet ? <ErrorText>{err}</ErrorText> : null}

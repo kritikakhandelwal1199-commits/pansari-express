@@ -2,7 +2,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BadgeCheck, BookOpen, BookText, Bike, Boxes, FileText, LayoutGrid, LifeBuoy, LogOut, Map as MapIcon, Megaphone, Package, PackageCheck, QrCode, ScanBarcode, ShieldCheck, Star, Users } from 'lucide-react';
+import { BadgeCheck, BookOpen, BookText, Bike, Boxes, FileText, LayoutGrid, LifeBuoy, LogOut, Map as MapIcon, Megaphone, Package, PackageCheck, QrCode, RotateCcw, ScanBarcode, ShieldCheck, Star, Users } from 'lucide-react';
 import { NotificationBell } from '@/components/engage';
 import { ChatWidget } from '@/components/ChatWidget';
 import { Brand, RequireStaff, useSelectedStore } from '@/components/common';
@@ -16,6 +16,7 @@ import { featureOn, type BrandFeature } from '@pansari/shared';
 const NAV = [
   { href: '/seller', label: 'Dashboard', icon: LayoutGrid, roles: ['seller', 'staff', 'super_admin'] },
   { href: '/seller/orders', label: 'Online orders', icon: Bike, roles: ['seller', 'staff'], feature: 'delivery' as BrandFeature },
+  { href: '/seller/returns', label: 'Returns', icon: RotateCcw, roles: ['seller', 'staff'], feature: 'returns' as BrandFeature },
   { href: '/seller/map', label: 'Delivery map', icon: MapIcon, roles: ['seller', 'staff'], feature: 'delivery' as BrandFeature },
   { href: '/seller/riders', label: 'Riders & cash', icon: Users, roles: ['seller', 'staff'], feature: 'riders' as BrandFeature },
   { href: '/seller/khata', label: 'Khata (udhaar)', icon: BookOpen, roles: ['seller', 'staff'], feature: 'khata' as BrandFeature },

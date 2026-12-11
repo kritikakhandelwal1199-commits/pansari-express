@@ -16,6 +16,7 @@ export default function OwnerLayout() {
           <Tabs.Screen name="khata" options={{ href: featureOn('khata') ? undefined : null, title: 'Khata', tabBarIcon: ({ color, size }) => <BookOpen color={color} size={size} /> }} />
           <Tabs.Screen name="riders" options={{ href: featureOn('riders') ? undefined : null, title: 'Riders', tabBarIcon: ({ color, size }) => <Users color={color} size={size} /> }} />
           <Tabs.Screen name="stock" options={{ title: 'Stock', tabBarIcon: ({ color, size }) => <Boxes color={color} size={size} /> }} />
+          <Tabs.Screen name="returns" options={{ href: null, title: 'Returns' }} />
           <Tabs.Screen name="kyc" options={{ title: 'KYC', tabBarIcon: ({ color, size }) => <BadgeCheck color={color} size={size} /> }} />
         </Tabs>
       </StoreProvider>

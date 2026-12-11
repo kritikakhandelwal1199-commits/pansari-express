@@ -19,6 +19,8 @@ export interface Gstr1InvoiceInput {
   placeOfSupplyStateCode: string;
   computation: InvoiceComputation;
   cancelled?: boolean;
+  /** A credit note (customer return): its values reduce the period's B2CS / HSN / totals. */
+  creditNote?: boolean;
 }
 
 interface TaxBucket {
@@ -46,6 +48,8 @@ export interface Gstr1Summary {
   hsnB2B: ({ hsnCode: string; rate: number; qty: number; totalValue: Paise } & TaxBucket)[];
   hsnB2C: ({ hsnCode: string; rate: number; qty: number; totalValue: Paise } & TaxBucket)[];
   documents: { from: string | null; to: string | null; issued: number; cancelled: number };
+  /** Credit notes issued in the period (table 13, document type "Credit Note"). */
+  creditNotes: { from: string | null; to: string | null; issued: number; value: Paise };
   totals: TaxBucket & { invoiceValue: Paise; invoices: number };
 }
 
@@ -59,8 +63,20 @@ function ratesOf(c: InvoiceComputation) {
   return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([rate, t]) => ({ rate, ...t }));
 }
 
+/** A credit note's computation with every amount turned negative. */
+function negate(c: InvoiceComputation): InvoiceComputation {
+  const n = (v: number) => -v;
+  return {
+    ...c,
+    lines: c.lines.map((l) => ({ ...l, gross: n(l.gross), discount: n(l.discount), taxable: n(l.taxable), cgst: n(l.cgst), sgst: n(l.sgst), igst: n(l.igst), cess: n(l.cess), totalTax: n(l.totalTax), total: n(l.total) })),
+    totals: { ...c.totals, gross: n(c.totals.gross), discount: n(c.totals.discount), taxable: n(c.totals.taxable), cgst: n(c.totals.cgst), sgst: n(c.totals.sgst), igst: n(c.totals.igst), cess: n(c.totals.cess), totalTax: n(c.totals.totalTax), preRound: n(c.totals.preRound), roundOff: n(c.totals.roundOff), grandTotal: n(c.totals.grandTotal) },
+  };
+}
+
 export function summarizeGstr1(invoices: Gstr1InvoiceInput[], opts: { fromMs: number; toMs: number; b2clThreshold: Paise }): Gstr1Summary {
   const inPeriod = invoices.filter((i) => i.issuedMs >= opts.fromMs && i.issuedMs <= opts.toMs).sort((a, b) => a.issuedMs - b.issuedMs || a.invoiceNo.localeCompare(b.invoiceNo));
+  const notes = inPeriod.filter((i) => i.creditNote && !i.cancelled);
+  const invs = inPeriod.filter((i) => !i.creditNote);
   const live = inPeriod.filter((i) => !i.cancelled);
   const out: Gstr1Summary = {
     period: { fromMs: opts.fromMs, toMs: opts.toMs },
@@ -69,19 +85,29 @@ export function summarizeGstr1(invoices: Gstr1InvoiceInput[], opts: { fromMs: nu
     b2cs: [],
     hsnB2B: [],
     hsnB2C: [],
-    documents: { from: inPeriod[0]?.invoiceNo ?? null, to: inPeriod[inPeriod.length - 1]?.invoiceNo ?? null, issued: inPeriod.length, cancelled: inPeriod.length - live.length },
-    totals: { ...empty(), invoiceValue: 0, invoices: live.length },
+    documents: { from: invs[0]?.invoiceNo ?? null, to: invs[invs.length - 1]?.invoiceNo ?? null, issued: invs.length, cancelled: invs.filter((i) => i.cancelled).length },
+    creditNotes: { from: notes[0]?.invoiceNo ?? null, to: notes[notes.length - 1]?.invoiceNo ?? null, issued: notes.length, value: notes.reduce((a, n) => a + n.computation.totals.grandTotal, 0) },
+    totals: { ...empty(), invoiceValue: 0, invoices: live.filter((i) => !i.creditNote).length },
   };
   const b2cs = new Map<string, Gstr1Summary['b2cs'][number]>();
   const hsn = { B2B: new Map<string, Gstr1Summary['hsnB2B'][number]>(), B2C: new Map<string, Gstr1Summary['hsnB2C'][number]>() };
 
   for (const inv of live) {
-    const c = inv.computation;
+    const sign = inv.creditNote ? -1 : 1;
+    const c = inv.creditNote ? negate(inv.computation) : inv.computation;
     const value = c.totals.grandTotal;
     add(out.totals, { taxable: c.totals.taxable, igst: c.totals.igst, cgst: c.totals.cgst, sgst: c.totals.sgst, cess: c.totals.cess });
     out.totals.invoiceValue += value;
 
-    if (inv.kind === 'B2B' && inv.buyerGstin) {
+    if (inv.creditNote && !(inv.kind === 'B2B' && inv.buyerGstin)) {
+      // B2C credit notes are netted in table 7 (B2CS) of the period they are issued in
+      for (const r of ratesOf(c)) {
+        const key = `${inv.placeOfSupplyStateCode}|${c.supplyType}|${r.rate}`;
+        const row = b2cs.get(key) ?? { pos: inv.placeOfSupplyStateCode, supplyType: c.supplyType, rate: r.rate, ...empty() };
+        add(row, r);
+        b2cs.set(key, row);
+      }
+    } else if (inv.kind === 'B2B' && inv.buyerGstin) {
       out.b2b.push({ gstin: inv.buyerGstin, invoiceNo: inv.invoiceNo, issuedMs: inv.issuedMs, invoiceValue: value, pos: inv.placeOfSupplyStateCode, rates: ratesOf(c) });
     } else if (c.supplyType === 'INTER_STATE' && value > opts.b2clThreshold) {
       out.b2cl.push({ invoiceNo: inv.invoiceNo, issuedMs: inv.issuedMs, invoiceValue: value, pos: inv.placeOfSupplyStateCode, rates: ratesOf(c) });
@@ -98,7 +124,7 @@ export function summarizeGstr1(invoices: Gstr1InvoiceInput[], opts: { fromMs: nu
     for (const l of c.lines) {
       const key = `${l.hsnCode}|${l.gstSlab}`;
       const row = target.get(key) ?? { hsnCode: l.hsnCode, rate: l.gstSlab, qty: 0, totalValue: 0, ...empty() };
-      row.qty = Math.round((row.qty + l.qty) * 1000) / 1000;
+      row.qty = Math.round((row.qty + sign * Math.abs(l.qty)) * 1000) / 1000;
       row.totalValue += l.total;
       add(row, { taxable: l.taxable, igst: l.igst, cgst: l.cgst, sgst: l.sgst, cess: l.cess });
       target.set(key, row);

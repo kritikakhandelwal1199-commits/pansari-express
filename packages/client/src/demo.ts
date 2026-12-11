@@ -134,9 +134,9 @@ import {
   type DeviceInfo,
   type StoreHours,
 } from '@pansari/shared';
-import { BRAND } from '@pansari/shared';
+import { BRAND, ReturnError, planReturnRequest, creditNoteComputation, planReturnRestock, creditNotePrefix, deliveredAtMs, storeReturnNotif, customerReturnNotif, type ReturnLine, type ReturnStatus } from '@pansari/shared';
 import { LocalGeoProvider, MockGstProvider } from '@pansari/adapters';
-import type { CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
+import type { ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
 import { DataError } from './types';
 
 const KEY = 'pansari-demo-v3';
@@ -195,7 +195,27 @@ interface OrderRec {
   tip?: number;
   slot?: { startMs: number; endMs: number } | null;
   rating?: { stars: number; riderStars: number | null; tags: string[]; comment: string | null; atMs: number } | null;
+  refundedAmount?: number;
 }
+interface ReturnRec {
+  returnId: string;
+  orderId: string;
+  storeId: string;
+  vendorId: string;
+  customerUid: string;
+  customerName: string | null;
+  status: ReturnStatus;
+  items: ReturnLine[];
+  refund: number;
+  note: string | null;
+  requestedMs: number;
+  decidedMs: number | null;
+  decidedBy: string | null;
+  decisionNote: string | null;
+  restocked: string[];
+  creditNoteNo: string | null;
+}
+type CreditNoteRec = CreditNoteRow & { vendorId: string; customerUid: string };
 interface PayoutRec extends PayoutRow {
   vendorId: string;
 }
@@ -246,6 +266,8 @@ interface State {
   historyV1?: boolean;
   /* Phase 5 */
   khata: { accounts: KhataAccount[]; entries: KhataEntry[] };
+  returns: ReturnRec[];
+  creditNotes: CreditNoteRec[];
   /* Phase 6 */
   promos?: { banners: Banner[]; sales: SaleEvent[]; coupons: Coupon[]; couponUses: Record<string, number> };
   notifs?: Notif[];
@@ -295,6 +317,8 @@ function seed(): State {
     hygiene: [],
     // filled with sample khata accounts by migrate()
     khata: undefined as unknown as State['khata'],
+    returns: [],
+    creditNotes: [],
   };
   for (const a of ACCOUNTS) st.users[a.phone] = { uid: `u-${a.phone.slice(-4)}`, phone: a.phone, isAnonymous: false, ...a.user };
   st.profiles['u-9994'] = {
@@ -346,6 +370,8 @@ function migrate(st: State, now = Date.now()): State {
     if (i >= 0 && !st.zones[i]!.name.startsWith('Jaipur ') && /^(Walled city|Malviya Nagar & Sanganer)/.test(st.zones[i]!.name)) st.zones[i] = { ...z, storeIds: [...z.storeIds] };
   }
   st.audit ??= [];
+  st.returns ??= [];
+  st.creditNotes ??= [];
   st.riders ??= {};
   st.kyc ??= [];
   st.vendorKyc ??= {};
@@ -437,7 +463,7 @@ function wrap(e: unknown): never {
   if (e instanceof DataError) throw e;
   if (e instanceof StockError) throw new DataError(e.message, e.code, { productId: e.productId, available: e.available });
   if (e instanceof GstValidationError) throw new DataError(e.message, 'GST_INVALID');
-  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError) throw new DataError(e.message, e.code);
+  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError || e instanceof ReturnError) throw new DataError(e.message, e.code);
   if (e instanceof TokenError) throw new DataError(e.code === 'EXPIRED' ? 'This QR code has expired' : 'This QR code is not genuine', `QR_${e.code}`);
   throw e;
 }
@@ -1304,6 +1330,9 @@ export class DemoDataClient implements DataClient {
       payable: t.grandTotal + (o.tip ?? 0),
       slot: o.slot ?? null,
       rating: o.rating ?? null,
+      refundedAmount: o.refundedAmount ?? 0,
+      returnStatus: this.st.returns.find((r) => r.orderId === o.orderId)?.status ?? null,
+      deliveredMs: deliveredAtMs(o.statusHistory),
     };
   }
   async myOrders() {
@@ -1475,6 +1504,93 @@ export class DemoDataClient implements DataClient {
     } finally {
       this.staff = prev;
     }
+  }
+
+  /* -------------------------------------------------- returns + partial refunds */
+  private returnRow(r: ReturnRec): ReturnRow {
+    return { returnId: r.returnId, orderId: r.orderId, storeId: r.storeId, customerName: r.customerName, status: r.status, items: r.items.map((i) => ({ ...i })), refund: r.refund, note: r.note, requestedMs: r.requestedMs, decidedMs: r.decidedMs, decisionNote: r.decisionNote, restocked: [...r.restocked], creditNoteNo: r.creditNoteNo };
+  }
+  async requestReturn(input: ReturnRequestInput) {
+    const u = this.customer();
+    const o = this.st.orders.find((x) => x.orderId === input.orderId);
+    if (!o || o.customerUid !== u.uid) throw new DataError('Order not found');
+    const previous = this.st.returns.filter((r) => r.orderId === o.orderId);
+    let plan: ReturnType<typeof planReturnRequest>;
+    try {
+      plan = planReturnRequest({ status: o.status, history: o.statusHistory, computation: o.computation, previous, items: input.items ?? [], nowMs: Date.now() });
+    } catch (e) {
+      wrap(e);
+    }
+    const rec: ReturnRec = {
+      returnId: this.id('rt-'), orderId: o.orderId, storeId: o.storeId, vendorId: this.store(o.storeId).vendorId, customerUid: u.uid,
+      customerName: this.profile(u.uid).displayName ?? o.customerName, status: 'REQUESTED', items: plan.lines, refund: plan.refund,
+      note: input.note?.trim().slice(0, 300) || null, requestedMs: Date.now(), decidedMs: null, decidedBy: null, decisionNote: null, restocked: [], creditNoteNo: null,
+    };
+    this.st.returns.unshift(rec);
+    this.notify({ audience: 'STORE', storeId: o.storeId }, storeReturnNotif({ orderId: o.orderId, items: plan.lines.length, refund: plan.refund }));
+    this.audit(u, 'return.request', 'returns', rec.returnId, null, { orderId: o.orderId, refund: plan.refund });
+    this.save();
+    return this.returnRow(rec);
+  }
+  async listReturns(opts: { orderId?: string; storeId?: string; status?: ReturnStatus | 'ALL' } = {}) {
+    const u = this.me();
+    let list: ReturnRec[];
+    if (u.role === 'customer') list = this.st.returns.filter((r) => r.customerUid === u.uid);
+    else if (u.role === 'super_admin') list = this.st.returns.filter((r) => !opts.storeId || r.storeId === opts.storeId);
+    else {
+      if (!opts.storeId || !this.operates(u, opts.storeId)) throw new DataError('You do not operate this store', 'PERMISSION_DENIED');
+      list = this.st.returns.filter((r) => r.storeId === opts.storeId);
+    }
+    return list.filter((r) => (!opts.orderId || r.orderId === opts.orderId) && (!opts.status || opts.status === 'ALL' || r.status === opts.status)).map((r) => this.returnRow(r));
+  }
+  async decideReturn(returnId: string, input: ReturnDecisionInput) {
+    const u = this.me();
+    const r = this.st.returns.find((x) => x.returnId === returnId);
+    if (!r) throw new DataError('Return not found');
+    if (!this.operates(u, r.storeId)) throw new DataError('You do not operate this store', 'PERMISSION_DENIED');
+    if (r.status !== 'REQUESTED') throw new DataError('This return was already decided', 'BAD_STATE');
+    const o = this.st.orders.find((x) => x.orderId === r.orderId)!;
+    const note = input.note?.trim().slice(0, 200) || null;
+    const nowMs = Date.now();
+    if (input.decision === 'REJECTED') {
+      if (!note || note.length < 3) throw new DataError('Write a short reason for the customer');
+      Object.assign(r, { status: 'REJECTED', decidedMs: nowMs, decidedBy: u.uid, decisionNote: note });
+    } else {
+      const store = this.store(r.storeId);
+      const fy = financialYear(new Date(nowMs));
+      const key = `${store.vendorId}_${fy}_CN`;
+      const seq = (this.st.counters[key] ?? 0) + 1;
+      this.st.counters[key] = seq;
+      const creditNoteNo = formatInvoiceNo(creditNotePrefix(DEMO_VENDOR.invoicePrefix), fy, seq);
+      const computation = creditNoteComputation(o.computation, r.items);
+      const refund = computation.totals.grandTotal;
+      const restock = r.items.filter((i) => (input.restock ?? []).includes(i.productId) && i.reason !== 'MISSING');
+      if (restock.length) {
+        const ids = restock.map((i) => i.productId);
+        const plan = planReturnRestock(o.lines, restock, {
+          nowMs,
+          batches: Object.fromEntries(ids.map((p) => [p, (this.st.batches[inventoryDocId(o.storeId, p)] ?? []).map((b) => ({ ...b }))])),
+          reorderThreshold: Object.fromEntries(ids.map((p) => [p, this.st.inv[inventoryDocId(o.storeId, p)]?.reorderThreshold ?? 0])),
+        });
+        for (const w of plan.batchWrites) this.st.batches[inventoryDocId(o.storeId, w.productId)]!.find((x) => x.batchId === w.batchId)!.qty = w.qty;
+        for (const l of plan.ledger) this.ledger(o.storeId, l.productId, l, 'RETURN', r.returnId, 'Customer return', u.uid);
+      }
+      this.st.creditNotes.unshift({ creditNoteId: this.id('cn-'), creditNoteNo, invoiceId: o.invoiceId, invoiceNo: o.invoiceNo, orderId: o.orderId, storeId: o.storeId, issuedMs: nowMs, grandTotal: refund, buyer: { ...o.buyer }, computation, returnId: r.returnId, vendorId: store.vendorId, customerUid: o.customerUid });
+      this.walletPost(o.customerUid, 'REFUND', refund, o.orderId, `Refund for returned items (${creditNoteNo})`);
+      o.refundedAmount = (o.refundedAmount ?? 0) + refund;
+      Object.assign(r, { status: 'APPROVED', refund, decidedMs: nowMs, decidedBy: u.uid, decisionNote: note, restocked: restock.map((i) => i.productId), creditNoteNo });
+    }
+    this.notify({ audience: 'USER', uid: r.customerUid }, customerReturnNotif({ orderId: r.orderId, approved: (r.status as ReturnStatus) === 'APPROVED', refund: r.refund, note: r.decisionNote }));
+    this.audit(u, `return.${(r.status as string).toLowerCase()}`, 'returns', r.returnId, null, { refund: r.refund, creditNoteNo: r.creditNoteNo, restocked: r.restocked });
+    this.save();
+    return this.returnRow(r);
+  }
+  async listCreditNotes(opts: { fromMs: number; toMs: number; storeId?: string }) {
+    const u = this.me();
+    const v = this.vendorOf(u);
+    return this.st.creditNotes
+      .filter((x) => x.vendorId === v && x.issuedMs >= opts.fromMs && x.issuedMs <= opts.toMs && (!opts.storeId || x.storeId === opts.storeId) && (u.role !== 'staff' || u.storeIds?.includes(x.storeId)))
+      .map(({ vendorId: _v, customerUid: _c, ...c }) => c);
   }
 
   /* -------------------------------------------------- Phase 4 · helpers */

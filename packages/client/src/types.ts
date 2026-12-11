@@ -7,7 +7,7 @@
  * Two independent sessions exist side by side: the staff session (seller portal + POS)
  * and the walk-in guest session (store QR storefront).
  */
-import type { Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
+import type { ReturnItemInput, ReturnLine, ReturnStatus, Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
 
 export interface AppUser {
   uid: string;
@@ -399,6 +399,53 @@ export interface OrderRow {
   /** Scheduled delivery window. */
   slot?: { startMs: number; endMs: number } | null;
   rating?: { stars: number; riderStars: number | null; tags: string[]; comment: string | null; atMs: number } | null;
+  /** Returns: total refunded so far for returned items, and the latest request's state. */
+  refundedAmount?: number;
+  returnStatus?: ReturnStatus | null;
+  /** When it was delivered (for the 48-hour return window). */
+  deliveredMs?: number | null;
+}
+
+/* ------------------------------------------------------------------ returns + credit notes */
+export interface ReturnRow {
+  returnId: string;
+  orderId: string;
+  storeId: string;
+  customerName: string | null;
+  status: ReturnStatus;
+  items: ReturnLine[];
+  refund: number;
+  note: string | null;
+  requestedMs: number;
+  decidedMs: number | null;
+  decisionNote: string | null;
+  /** Products put back on the shelf on approval. */
+  restocked: string[];
+  creditNoteNo: string | null;
+}
+export interface ReturnRequestInput {
+  orderId: string;
+  items: ReturnItemInput[];
+  note?: string | null;
+}
+export interface ReturnDecisionInput {
+  decision: 'APPROVED' | 'REJECTED';
+  /** Product ids fit to sell again (approve only). */
+  restock: string[];
+  note?: string | null;
+}
+export interface CreditNoteRow {
+  creditNoteId: string;
+  creditNoteNo: string;
+  invoiceId: string | null;
+  invoiceNo: string | null;
+  orderId: string;
+  storeId: string;
+  issuedMs: number;
+  grandTotal: number;
+  buyer: InvoiceRow['buyer'];
+  computation: InvoiceComputation;
+  returnId: string;
 }
 
 export interface WalletTxn {
@@ -777,6 +824,16 @@ export interface DataClient {
   signOutEverywhere(): Promise<void>;
   /** Shop owner: who signed in to the shop's apps, newest first. Super admin: everyone. */
   listLogins(max?: number): Promise<LoginRow[]>;
+
+  /* returns + partial refunds */
+  /** Customer: report damaged / missing / wrong items on a delivered order (within 48 hours). */
+  requestReturn(input: ReturnRequestInput): Promise<ReturnRow>;
+  /** Customer: their own (optionally one order). Store staff: their store's (storeId required). */
+  listReturns(opts: { orderId?: string; storeId?: string; status?: ReturnStatus | 'ALL' }): Promise<ReturnRow[]>;
+  /** Store owner / staff: approve (wallet refund + credit note + optional restock) or reject. */
+  decideReturn(returnId: string, input: ReturnDecisionInput): Promise<ReturnRow>;
+  /** Shop owner / staff: credit notes issued in a period (for GSTR-1). */
+  listCreditNotes(opts: { fromMs: number; toMs: number; storeId?: string }): Promise<CreditNoteRow[]>;
 
   /* support (all roles) */
   createSupportTicket(input: TicketInput): Promise<{ ticketId: string }>;

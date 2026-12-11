@@ -42,9 +42,9 @@ import {
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 import { connectStorageEmulator, getDownloadURL, getStorage, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
-import { bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
+import { deliveredAtMs, type ReturnStatus, bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
-import type { CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
+import type { ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
 import { DataError } from './types';
 
 export interface FirebaseClientConfig {
@@ -655,6 +655,9 @@ export class FirebaseDataClient implements DataClient {
       payable: grand + Number(d.tip ?? 0),
       slot: d.slot ?? null,
       rating: d.rating ?? null,
+      refundedAmount: Number(d.refundedAmount ?? 0),
+      returnStatus: (d.returnStatus as ReturnStatus | undefined) ?? null,
+      deliveredMs: deliveredAtMs((d.statusHistory as { status: string; at: number }[]) ?? []),
     };
   }
   private riderNames = new Map<string, string | null>();
@@ -1053,6 +1056,45 @@ export class FirebaseDataClient implements DataClient {
     const u = this.user();
     const snap = await getDocs(query(collection(this.staff.db, COL.ratings), where('vendorId', '==', u.vendorId ?? '-'), where('storeId', '==', storeId), orderBy('atMs', 'desc'), limit(max)));
     return snap.docs.map((d) => ({ orderId: d.id, storeId: d.get('storeId'), riderUid: d.get('riderUid') ?? null, riderName: d.get('riderName') ?? null, stars: d.get('stars'), riderStars: d.get('riderStars') ?? null, tags: d.get('tags') ?? [], comment: d.get('comment') ?? null, customerName: d.get('customerName') ?? null, atMs: Number(d.get('atMs')) }));
+  }
+
+  /* ---------------------------------------------- returns + credit notes */
+  private returnFrom(id: string, d: Record<string, unknown>): ReturnRow {
+    return {
+      returnId: id, orderId: String(d.orderId), storeId: String(d.storeId), customerName: (d.customerName as string) ?? null, status: d.status as ReturnStatus,
+      items: (d.items as ReturnRow['items']) ?? [], refund: Number(d.refund ?? 0), note: (d.note as string) ?? null, requestedMs: Number(d.requestedMs ?? 0),
+      decidedMs: (d.decidedMs as number) ?? null, decisionNote: (d.decisionNote as string) ?? null, restocked: (d.restocked as string[]) ?? [], creditNoteNo: (d.creditNoteNo as string) ?? null,
+    };
+  }
+  async requestReturn(input: ReturnRequestInput) {
+    const out = await this.call<ReturnRequestInput, { returnId: string }>(this.staff, 'requestReturn')(input);
+    const s = await getDoc(doc(this.staff.db, COL.returns, out.returnId));
+    return this.returnFrom(s.id, s.data() ?? {});
+  }
+  async listReturns(opts: { orderId?: string; storeId?: string; status?: ReturnStatus | 'ALL' } = {}) {
+    const u = this.user();
+    const base = collection(this.staff.db, COL.returns);
+    const filters = u.role === 'customer' ? [where('customerUid', '==', u.uid)] : [where('vendorId', '==', u.vendorId ?? '-'), where('storeId', '==', opts.storeId ?? '-')];
+    if (opts.orderId) filters.push(where('orderId', '==', opts.orderId));
+    if (opts.status && opts.status !== 'ALL') filters.push(where('status', '==', opts.status));
+    const snap = await getDocs(query(base, ...filters, orderBy('requestedMs', 'desc'), limit(200)));
+    return snap.docs.map((d) => this.returnFrom(d.id, d.data()));
+  }
+  async decideReturn(returnId: string, input: ReturnDecisionInput) {
+    await this.call<ReturnDecisionInput & { returnId: string }, { ok: true }>(this.staff, 'decideReturn')({ returnId, ...input });
+    const s = await getDoc(doc(this.staff.db, COL.returns, returnId));
+    return this.returnFrom(s.id, s.data() ?? {});
+  }
+  async listCreditNotes(opts: { fromMs: number; toMs: number; storeId?: string }): Promise<CreditNoteRow[]> {
+    const u = this.user();
+    const base = collection(this.staff.db, COL.creditNotes);
+    const range = [where('issuedAt', '>=', Timestamp.fromMillis(opts.fromMs)), where('issuedAt', '<=', Timestamp.fromMillis(Math.min(opts.toMs, Date.now() + 86_400_000))), orderBy('issuedAt', 'desc'), limit(1000)] as const;
+    const storeFilter = opts.storeId ? [opts.storeId] : u.role === 'staff' ? u.storeIds ?? [] : null;
+    const q = storeFilter ? query(base, where('vendorId', '==', u.vendorId ?? '-'), where('storeId', 'in', storeFilter.slice(0, 30)), ...range) : query(base, where('vendorId', '==', u.vendorId ?? '-'), ...range);
+    return (await getDocs(q)).docs.map((d) => {
+      const x = d.data();
+      return { creditNoteId: d.id, creditNoteNo: x.creditNoteNo, invoiceId: x.invoiceId ?? null, invoiceNo: x.invoiceNo ?? null, orderId: x.orderId, storeId: x.storeId, issuedMs: (x.issuedAt as Timestamp).toMillis(), grandTotal: Number(x.grandTotal), buyer: x.buyer, computation: JSON.parse(String(x.computationJson)) as InvoiceComputation, returnId: x.returnId };
+    });
   }
 
   /* ---------------------------------------------- Phase 6 · notifications */

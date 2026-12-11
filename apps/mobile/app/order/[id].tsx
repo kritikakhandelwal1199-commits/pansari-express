@@ -9,7 +9,8 @@ import { useShop } from '@/lib/shop';
 import { PodPhoto, RiderTracker } from '@/components/ops';
 import { RatingBox } from '@/lib/engage';
 import { slotText } from '@pansari/shared';
-import { BRAND } from '@pansari/shared';
+import { BRAND, featureOn } from '@pansari/shared';
+import { ReturnBox } from '@/components/returns';
 
 export default function OrderScreen() {
   const { id, new: isNew } = useLocalSearchParams<{ id: string; new?: string }>();
@@ -143,6 +144,7 @@ export default function OrderScreen() {
         {o.slot ? <Text className="text-[13px] font-semibold text-warn">Delivery slot: {slotText(o.slot, Date.now())}</Text> : null}
       </Card>
       <RatingBox order={o} onDone={order.reload} />
+      {featureOn('returns') ? <ReturnBox order={o} onDone={order.reload} /> : null}
     </ScrollView>
   );
 }

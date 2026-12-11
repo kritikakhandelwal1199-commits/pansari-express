@@ -430,6 +430,18 @@ service cloud.firestore {
       allow read: if signedIn() && !isAnon() && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
+    // returns + credit notes: written only by requestReturn / decideReturn
+    match /returns/{returnId} {
+      allow read: if (isCustomer() && resource.data.customerUid == request.auth.uid)
+        || operatesStore(resource.data.storeId, resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    match /credit_notes/{noteId} {
+      allow read: if (isCustomer() && resource.data.customerUid == request.auth.uid)
+        || sellerOfVendor(resource.data.vendorId) || staffOfStore(resource.data.storeId, resource.data.vendorId)
+        || isCompliance() || isSuper();
+      allow write: if false;
+    }
     match /ratings/{orderId} {
       allow read: if operatesStore(resource.data.storeId, resource.data.vendorId) || isSuper()
         || (isCustomer() && resource.data.customerUid == request.auth.uid);

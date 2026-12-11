@@ -96,3 +96,13 @@ export function unreadCount(list: { atMs: number }[], seenUpToMs: number): numbe
 
 /** How long a notification stays in the inbox. */
 export const NOTIF_KEEP_DAYS = 30;
+
+/* Returns */
+export function storeReturnNotif(o: { orderId: string; items: number; refund: Paise }): NotifMessage {
+  return { kind: 'ORDER', title: 'Return request', body: `${short(o.orderId)}: ${o.items} item${o.items === 1 ? '' : 's'} reported, ${rs(o.refund)} to refund if you approve.`, link: '/seller/returns' };
+}
+export function customerReturnNotif(o: { orderId: string; approved: boolean; refund: Paise; note: string | null }): NotifMessage {
+  return o.approved
+    ? { kind: 'ORDER', title: 'Refund done', body: `${short(o.orderId)}: ${rs(o.refund)} is back in your ${BRAND.walletName}.`, link: `/shop/orders/view?id=${o.orderId}` }
+    : { kind: 'ORDER', title: 'Return not accepted', body: `${short(o.orderId)}: ${o.note ?? 'The store could not accept this return.'}`, link: `/shop/orders/view?id=${o.orderId}` };
+}

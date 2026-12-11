@@ -54,7 +54,10 @@ export function buildGstr1Json(s: Gstr1Summary, opts: { gstin: string; fp: strin
   if (s.b2cs.length)
     out.b2cs = s.b2cs.map((r) => ({ sply_ty: r.supplyType === 'INTER_STATE' ? 'INTER' : 'INTRA', pos: r.pos, typ: 'OE', rt: r.rate, txval: r2(r.taxable), iamt: r2(r.igst), camt: r2(r.cgst), samt: r2(r.sgst), csamt: r2(r.cess) }));
   if (s.hsnB2B.length || s.hsnB2C.length) out.hsn = { hsn_b2b: s.hsnB2B.map(hsnRow), hsn_b2c: s.hsnB2C.map(hsnRow) };
-  if (s.documents.issued)
-    out.doc_issue = { doc_det: [{ doc_num: 1, docs: [{ num: 1, from: s.documents.from, to: s.documents.to, totnum: s.documents.issued, cancel: s.documents.cancelled, net_issue: s.documents.issued - s.documents.cancelled }] }] };
+  const docDet: unknown[] = [];
+  if (s.documents.issued) docDet.push({ doc_num: 1, docs: [{ num: 1, from: s.documents.from, to: s.documents.to, totnum: s.documents.issued, cancel: s.documents.cancelled, net_issue: s.documents.issued - s.documents.cancelled }] });
+  // doc_num 5 = credit notes
+  if (s.creditNotes?.issued) docDet.push({ doc_num: 5, docs: [{ num: 1, from: s.creditNotes.from, to: s.creditNotes.to, totnum: s.creditNotes.issued, cancel: 0, net_issue: s.creditNotes.issued }] });
+  if (docDet.length) out.doc_issue = { doc_det: docDet };
   return out;
 }

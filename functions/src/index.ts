@@ -195,4 +195,5 @@ export { placeOrder, quoteOrder, cancelOrder, advanceOrder, topUpWallet, createS
 export { listUsers, saveZone, upsertHsn, saveRiderProfile, setRiderShift, assignRider, receiveCodCash, onKycUploaded, reviewKyc, createRecall, completeRecall } from './ops/phase4.js';
 export { payRider, attachPod, trackRider } from './ops/extras.js';
 export { saveKhataAccount, recordKhataPayment } from './ops/khata.js';
+export { requestReturn, decideReturn } from './ops/returns.js';
 export { savePromo, setPromoActive, deletePromo, setStoreHours, rateOrder, registerDevice, signOutDevice, onOrderNotify, onKycNotify } from './ops/phase6.js';

@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { Check, FileText, KeyRound, Loader2, MapPin, PartyPopper, XCircle } from 'lucide-react';
 import { customerCanCancel, ONLINE_FLOW, slotText } from '@pansari/shared';
 import { RatingCard } from '@/components/engage';
+import { ReturnSection } from '@/components/returns';
 import { ErrorNote, useToast } from '@/components/common';
 import { useShop } from '@/components/shop';
 import { PodPhoto, RiderTracker } from '@/components/phase4';
@@ -13,7 +14,7 @@ import { Badge, Button, Card, CardTitle, Dialog, DialogContent, Field, Input, Sk
 import { useData, useResource } from '@/lib/data/provider';
 import { ORDER_STATUS, PAYMENT_LABEL } from '@/lib/labels';
 import { cn, errMsg, fmtTime, openPdf, rs } from '@/lib/utils';
-import { BRAND } from '@pansari/shared';
+import { BRAND, featureOn } from '@pansari/shared';
 
 function OrderView() {
   const params = useSearchParams();
@@ -179,6 +180,7 @@ function OrderView() {
       </Card>
 
       <RatingCard order={o} onDone={order.reload} />
+      {featureOn('returns') ? <ReturnSection order={o} onDone={() => { order.reload(); shop.reloadProfile(); }} /> : null}
 
       {o.deliveryAddress ? (
         <Card className="flex items-start gap-3 text-sm">

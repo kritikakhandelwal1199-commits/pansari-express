@@ -61,6 +61,10 @@ export const COL = {
   devices: 'devices',
   /** push_tokens/{token-hash} — where to send push messages (uid, role, vendor, stores). Server-only. */
   pushTokens: 'push_tokens',
+  /** returns/{id} — customer return requests on delivered orders. Server-written. */
+  returns: 'returns',
+  /** credit_notes/{id} — GST credit notes for approved returns. Server-written. */
+  creditNotes: 'credit_notes',
   auditLogs: 'audit_logs',
   platformConfig: 'platform_config',
 } as const;
