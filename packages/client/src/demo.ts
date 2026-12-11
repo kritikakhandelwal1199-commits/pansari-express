@@ -134,11 +134,12 @@ import {
   type DeviceInfo,
   type StoreHours,
 } from '@pansari/shared';
+import { AttendanceError, checkLocation, planClockIn, planClockOut, validClientRef } from '@pansari/shared';
 import { PurchaseError, validateSupplier, validatePoLines, planPoReceive, poNumber, poTotal, validateBill, validatePayment, validateExpense, computePnl, gstInside, type PoStatus, type PoLine, type SupplierInput, type ExpenseInput } from '@pansari/shared';
 import { RewardError, LOYALTY, REFERRAL, goodsValue, pointsFor, pointsClawback, planRedeem, referralCodeFor, normaliseReferralCode, checkReferral, nextRepeatRun, advanceRepeat, validateRepeat, rewardTexts, type RepeatEvery, storeOpenAt, deliverySlots } from '@pansari/shared';
 import { BRAND, ReturnError, planReturnRequest, creditNoteComputation, planReturnRestock, creditNotePrefix, deliveredAtMs, storeReturnNotif, customerReturnNotif, type ReturnLine, type ReturnStatus } from '@pansari/shared';
 import { LocalGeoProvider, MockGstProvider } from '@pansari/adapters';
-import type { SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, RewardEntry, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
+import type { AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, RewardEntry, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
 import { DataError } from './types';
 
 const KEY = 'pansari-demo-v3';
@@ -295,6 +296,9 @@ interface State {
   wishlist?: Record<string, string[]>;
   stockAlerts?: { uid: string; storeId: string; productId: string }[];
   repeats?: RepeatRec[];
+  /* stage 6 */
+  saleRefs?: Record<string, SaleResult>;
+  attendance?: (AttendanceRow & { vendorId: string })[];
   /* stage 5 */
   books?: {
     suppliers: (Omit<SupplierRow, 'balance' | 'billsTotal' | 'paidTotal'> & { vendorId: string })[];
@@ -411,6 +415,8 @@ function migrate(st: State, now = Date.now()): State {
   st.wishlist ??= {};
   st.stockAlerts ??= [];
   st.repeats ??= [];
+  st.saleRefs ??= {};
+  st.attendance ??= [];
   st.books ??= {
     suppliers: [
       { supplierId: 'sup-jain', vendorId: 'V1', name: 'Jain Dry Fruits, Kishanpole', phone: '+919829011111', gstin: null, stateCode: '08', address: 'Kishanpole Bazaar, Jaipur 302001', openingBalance: 1_250_000 },
@@ -420,8 +426,8 @@ function migrate(st: State, now = Date.now()): State {
     bills: [],
     payments: [],
     expenses: [
-      { expenseId: 'ex-rent', vendorId: 'V1', storeId: 'S1', category: 'RENT', amount: 2_500_000, gstAmount: 0, dateMs: now - 5 * 86_400_000, note: 'Shop rent, Johari Bazaar', paidBy: 'BANK' },
-      { expenseId: 'ex-power', vendorId: 'V1', storeId: 'S1', category: 'ELECTRICITY', amount: 412_000, gstAmount: 0, dateMs: now - 3 * 86_400_000, note: 'JVVNL bill', paidBy: 'UPI' },
+      { expenseId: 'ex-pack', vendorId: 'V1', storeId: 'S1', category: 'PACKING', amount: 23_600, gstAmount: 3_600, dateMs: now - 3 * 86_400_000, note: 'Paper bags, 500', paidBy: 'CASH' },
+      { expenseId: 'ex-fuel', vendorId: 'V1', storeId: null, category: 'TRANSPORT', amount: 30_000, gstAmount: 0, dateMs: now - 2 * 86_400_000, note: 'Petrol for deliveries', paidBy: 'UPI' },
     ],
   };
   st.riders ??= {};
@@ -515,7 +521,7 @@ function wrap(e: unknown): never {
   if (e instanceof DataError) throw e;
   if (e instanceof StockError) throw new DataError(e.message, e.code, { productId: e.productId, available: e.available });
   if (e instanceof GstValidationError) throw new DataError(e.message, 'GST_INVALID');
-  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError || e instanceof ReturnError || e instanceof RewardError || e instanceof PurchaseError) throw new DataError(e.message, e.code);
+  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError || e instanceof ReturnError || e instanceof RewardError || e instanceof PurchaseError || e instanceof AttendanceError) throw new DataError(e.message, e.code);
   if (e instanceof TokenError) throw new DataError(e.code === 'EXPIRED' ? 'This QR code has expired' : 'This QR code is not genuine', `QR_${e.code}`);
   throw e;
 }
@@ -2077,6 +2083,57 @@ export class DemoDataClient implements DataClient {
     return computePnl({ documents: docs, movements, expenses });
   }
 
+  /* -------------------------------------------------- stage 6 · attendance */
+  private attendanceRow(a: AttendanceRow & { vendorId: string }): AttendanceRow {
+    const { vendorId: _v, ...r } = a;
+    return { ...r };
+  }
+  private worker() {
+    const u = this.me();
+    if (u.role !== 'staff' && u.role !== 'rider') throw new AttendanceError('NOT_STAFF', 'Attendance is for shop staff and riders');
+    return u;
+  }
+  async clockIn(i: { storeId: string; location: { lat: number; lng: number } | null }) {
+    const u = this.worker();
+    const storeId = u.role === 'rider' ? this.st.riders[u.uid]?.homeStoreId ?? i.storeId : i.storeId;
+    if (u.role === 'staff' && !u.storeIds?.includes(storeId)) throw new DataError('You do not work at this store', 'PERMISSION_DENIED');
+    const store = this.store(storeId);
+    const open = this.st.attendance!.find((a) => a.uid === u.uid && a.outMs === null) ?? null;
+    try {
+      planClockIn(open, Date.now());
+      const loc = checkLocation(i.location, store.location);
+      if (open) open.outMs = open.inMs + 16 * 3_600_000; // forgotten shift: closed for the register
+      const rec = { entryId: this.id('at-'), vendorId: store.vendorId, uid: u.uid, name: u.displayName ?? u.phone ?? u.uid, role: u.role, storeId, inMs: Date.now(), outMs: null, inDistanceM: loc.distanceM, outDistanceM: null, flagged: loc.far || !!open };
+      this.st.attendance!.unshift(rec);
+      this.save();
+      return this.attendanceRow(rec);
+    } catch (e) {
+      wrap(e);
+    }
+  }
+  async clockOut(i: { location: { lat: number; lng: number } | null }) {
+    const u = this.worker();
+    const open = this.st.attendance!.find((a) => a.uid === u.uid && a.outMs === null) ?? null;
+    try {
+      const rec = planClockOut(open) as AttendanceRow & { vendorId: string };
+      const loc = checkLocation(i.location, this.store(rec.storeId).location);
+      Object.assign(rec, { outMs: Date.now(), outDistanceM: loc.distanceM, flagged: rec.flagged || loc.far });
+      this.save();
+      return this.attendanceRow(rec);
+    } catch (e) {
+      wrap(e);
+    }
+  }
+  async myAttendance() {
+    const u = this.me();
+    const mine = this.st.attendance!.filter((a) => a.uid === u.uid);
+    return { open: mine.find((a) => a.outMs === null) ? this.attendanceRow(mine.find((a) => a.outMs === null)!) : null, recent: mine.slice(0, 14).map((a) => this.attendanceRow(a)) };
+  }
+  async listAttendance(opts: { fromMs: number; toMs: number; storeId?: string }) {
+    const { vendorId } = this.owner();
+    return this.st.attendance!.filter((a) => a.vendorId === vendorId && a.inMs >= opts.fromMs && a.inMs <= opts.toMs && (!opts.storeId || a.storeId === opts.storeId)).map((a) => this.attendanceRow(a));
+  }
+
   /* -------------------------------------------------- Phase 4 · helpers */
   private notify(to: { audience: 'USER'; uid: string } | { audience: 'STORE'; storeId: string } | { audience: 'ROLE'; role: string } | { audience: 'VENDOR'; vendorId: string }, m: NotifMessage | null) {
     if (!m) return;
@@ -2903,7 +2960,14 @@ export class DemoDataClient implements DataClient {
   async commitSale(i: SaleInput) {
     const u = this.requireOperator(i.storeId);
     if (i.channel === 'POS_WALKIN' && !i.items?.length) throw new DataError('Add items to the bill');
-    return this.sell(u, i, null, false);
+    const ref = i.channel === 'POS_WALKIN' && validClientRef(i.clientRef) ? `${this.store(i.storeId).vendorId}_${i.clientRef}` : null;
+    if (ref && this.st.saleRefs![ref]) return { ...this.st.saleRefs![ref]! };
+    const res = await this.sell(u, i, null, false);
+    if (ref) {
+      this.st.saleRefs![ref] = { ...res };
+      this.save();
+    }
+    return res;
   }
   async listInvoices(opts: { fromMs: number; toMs: number; storeId?: string }) {
     const u = this.me();

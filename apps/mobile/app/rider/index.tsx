@@ -8,6 +8,8 @@ import type { OrderRow } from '@pansari/client';
 import { Empty, fmtTime, KYC_STATUS, photoBlob, pickPhoto, Sheet, Who } from '@/components/role';
 import { Badge, Button, Card, ErrorText, Field, rs } from '@/components/ui';
 import { errMsg, useData, useResource } from '@/lib/data';
+import { setRiderLocationSender, startRiderBackground, stopRiderBackground } from '@/lib/bgLocation';
+import { AttendanceBox } from '@/components/attendance';
 import { ORDER_STATUS, PAYMENT_LABEL } from '@/lib/labels';
 
 const cashDue = (o: OrderRow) => o.payment.method === 'COD' && o.payment.status !== 'PAID';
@@ -49,9 +51,18 @@ export default function RiderHome() {
   const home = stores.data?.find((s) => s.storeId === r?.homeStoreId);
   const carrying = !!r?.isOnline && live.some((o) => o.status === 'HANDED_TO_RIDER' || o.status === 'OUT_FOR_DELIVERY');
 
-  // While carrying orders, share location so the customer sees the rider on the way.
+  // While carrying orders, share location so the customer sees the rider on the way — in the background too
+  // (stage 6). The foreground timer stays as a fallback when background permission is not given.
+  const [bgMode, setBgMode] = React.useState<'ok' | 'foreground' | null>(null);
   React.useEffect(() => {
-    if (!carrying) return;
+    if (!carrying) {
+      setRiderLocationSender(null);
+      void stopRiderBackground();
+      setBgMode(null);
+      return;
+    }
+    setRiderLocationSender((p) => client.pingRiderLocation(p));
+    void startRiderBackground().then(setBgMode);
     const send = () => void here().then((p) => (p ? client.pingRiderLocation(p).catch(() => undefined) : undefined));
     send();
     const t = setInterval(send, RIDER_PING_INTERVAL_MS);
@@ -92,6 +103,7 @@ export default function RiderHome() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={orders.loading} onRefresh={reload} />}>
+      <AttendanceBox storeId={r.homeStoreId} />
       <Card className={`gap-3 ${r.isOnline ? 'border-leaf' : ''}`}>
         <View className="flex-row items-start justify-between gap-3">
           <View className="flex-1 gap-1">
@@ -123,7 +135,7 @@ export default function RiderHome() {
             <Text className="text-xl font-extrabold text-ink">{rs(r.earningsBalance)}</Text>
           </View>
         </View>
-        {carrying ? <Text className="text-xs font-semibold text-leaf">Sharing your location with customers while you carry orders</Text> : null}
+        {carrying ? <Text className="text-xs font-semibold text-leaf">{bgMode === 'ok' ? 'Sharing your location with customers while you carry orders — also when the app is in the background' : 'Sharing your location with customers while you carry orders — keep the app open (allow "all the time" location to share in the background)'}</Text> : null}
         <Who />
       </Card>
       {!deliver ? <ErrorText>{err}</ErrorText> : null}

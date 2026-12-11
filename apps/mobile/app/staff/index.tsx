@@ -8,6 +8,7 @@ import { Empty, fmtTime, StoreSwitch, useStore, Who } from '@/components/role';
 import { Badge, Button, Card, ErrorText, rs } from '@/components/ui';
 import { errMsg, useData, useResource } from '@/lib/data';
 import { ORDER_STATUS, PAYMENT_LABEL } from '@/lib/labels';
+import { AttendanceBox } from '@/components/attendance';
 
 const QUEUE: OrderRow['status'][] = ['PLACED', 'ACCEPTED', 'PICKING', 'PACKED'];
 
@@ -40,6 +41,7 @@ export default function PickQueue() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={orders.loading} onRefresh={orders.reload} />}>
+      <AttendanceBox storeId={storeId} />
       <View className="gap-1">
         <StoreSwitch />
         <Who />

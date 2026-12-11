@@ -501,6 +501,14 @@ service cloud.firestore {
       allow read: if sellerOfVendor(resource.data.vendorId) || isSuper();
       allow write: if false;
     }
+    // Stage 6 — attendance: each person reads their own; the owner reads the shop's register. Server-written.
+    match /attendance/{id} {
+      allow read: if (signedIn() && !isAnon() && resource.data.uid == request.auth.uid) || sellerOfVendor(resource.data.vendorId) || isSuper();
+      allow write: if false;
+    }
+    match /sale_refs/{id} {
+      allow read, write: if false;
+    }
     match /referral_codes/{code} {
       allow read, write: if false;
     }

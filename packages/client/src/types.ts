@@ -165,6 +165,9 @@ export interface SaleInput {
   simulateOutcome?: 'success' | 'fail';
   /** Required when payment.method is KHATA: the customer's credit account. Counter only. */
   khataAccountId?: string;
+  /** Bill made while the counter was offline: same ref is never billed twice. */
+  clientRef?: string;
+  offlineAtMs?: number;
 }
 
 /* ------------------------------------------------------------------ khata (udhaar) */
@@ -870,6 +873,12 @@ export interface DataClient {
   deleteExpense(expenseId: string): Promise<void>;
   profitAndLoss(opts: { fromMs: number; toMs: number; storeId?: string }): Promise<PnlReport>;
 
+  /* stage 6: attendance (staff + riders clock in; owner sees the register) */
+  clockIn(input: { storeId: string; location: { lat: number; lng: number } | null }): Promise<AttendanceRow>;
+  clockOut(input: { location: { lat: number; lng: number } | null }): Promise<AttendanceRow>;
+  myAttendance(): Promise<{ open: AttendanceRow | null; recent: AttendanceRow[] }>;
+  listAttendance(opts: { fromMs: number; toMs: number; storeId?: string }): Promise<AttendanceRow[]>;
+
   /* support (all roles) */
   createSupportTicket(input: TicketInput): Promise<{ ticketId: string }>;
   listSupportTickets(): Promise<TicketRow[]>;
@@ -1010,6 +1019,21 @@ export interface ExpenseRow extends ExpenseInput {
   storeId: string | null;
   note: string | null;
   gstAmount: number;
+}
+
+/* ---------------- stage 6: attendance ---------------- */
+export interface AttendanceRow {
+  entryId: string;
+  uid: string;
+  name: string;
+  role: string;
+  storeId: string;
+  inMs: number;
+  outMs: number | null;
+  inDistanceM: number | null;
+  outDistanceM: number | null;
+  /** Clocked in or out far from the store. */
+  flagged: boolean;
 }
 
 export class DataError extends Error {

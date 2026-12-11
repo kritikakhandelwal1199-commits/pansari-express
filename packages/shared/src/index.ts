@@ -36,3 +36,6 @@ export * from './ops/purchase.js';
 export * from './export/xlsx.js';
 export * from './export/tally.js';
 export * from './gst/ewayBill.js';
+export * from './ops/counter.js';
+export * from './ops/attendance.js';
+export * from './export/barcode.js';

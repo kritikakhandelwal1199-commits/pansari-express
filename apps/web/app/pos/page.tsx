@@ -13,6 +13,8 @@ import type { AppUser, InventoryRow, SaleResult } from '@/lib/data/types';
 import { cn, errMsg, openPdf, rs } from '@/lib/utils';
 import { BRAND, featureOn } from '@pansari/shared';
 import { LangSwitch } from '@/components/lang';
+import { cacheCatalog, cachedCatalog, OutboxBadge, ScaleChip, useOutbox, useScale } from '@/components/counter';
+import { isRetryable, matchCounterScan, type OfflineSale } from '@pansari/shared';
 
 type Line = { productId: string; qty: number };
 type PayMethod = 'CASH' | 'UPI_QR' | 'CARD' | 'KHATA';
@@ -28,7 +30,22 @@ function Counter({ user }: { user: AppUser }) {
   const sellable = React.useMemo(() => (stores.data ?? []).filter((s) => s.type !== 'WAREHOUSE'), [stores.data]);
   const [storeId, setStoreId] = useSelectedStore(sellable.map((s) => s.storeId));
   const store = sellable.find((s) => s.storeId === storeId);
-  const stock = useResource(() => (storeId ? data.listInventory(storeId) : Promise.resolve([])), [data, storeId]);
+  // Catalogue is cached so the counter can still search and price items when the internet drops.
+  const stock = useResource(async () => {
+    if (!storeId) return [];
+    try {
+      const rows = await data.listInventory(storeId);
+      cacheCatalog(storeId, rows);
+      return rows;
+    } catch (e) {
+      const c = cachedCatalog(storeId);
+      if (c) return c;
+      throw e;
+    }
+  }, [data, storeId]);
+  const outbox = useOutbox(() => stock.reload());
+  const scale = useScale();
+  const [offlineSlip, setOfflineSlip] = React.useState<OfflineSale | null>(null);
   const byId = React.useMemo(() => new Map((stock.data ?? []).map((r) => [r.productId, r])), [stock.data]);
 
   const [lines, setLines] = React.useState<Line[]>([]);
@@ -65,12 +82,14 @@ function Counter({ user }: { user: AppUser }) {
       if (cart) return toast({ tone: 'bad', text: 'Finish or clear the walk-in cart first' });
       if (!r.sellingPrice) return toast({ tone: 'bad', text: `${r.product.name} has no price yet` });
       const cur = lines.find((l) => l.productId === r.productId);
-      const qty = Math.round(((cur?.qty ?? 0) + n * step(r)) * 1000) / 1000;
+      // Loose item with a stable scale reading: the weight is the quantity.
+      const weighed = LOOSE_UNITS.includes(r.product.unit) && scale.reading && n === 1 && !cur ? scale.reading.kg : null;
+      const qty = weighed ?? Math.round(((cur?.qty ?? 0) + n * step(r)) * 1000) / 1000;
       if (qty > r.onHand) return toast({ tone: 'bad', text: `Only ${r.onHand} of ${r.product.name} in stock` });
       if (qty <= 0) setLines(lines.filter((l) => l.productId !== r.productId));
       else setLines(cur ? lines.map((l) => (l.productId === r.productId ? { ...l, qty } : l)) : [...lines, { productId: r.productId, qty }]);
     },
-    [cart, toast, lines],
+    [cart, toast, lines, scale.reading],
   );
 
   const redeem = React.useCallback(
@@ -103,8 +122,16 @@ function Counter({ user }: { user: AppUser }) {
       return;
     }
     const exact = (stock.data ?? []).find((r) => r.product.barcode === v);
+    const weighed = exact ? null : matchCounterScan(v, (stock.data ?? []).map((r) => ({ ...r, barcode: r.product.barcode })));
+    if (weighed?.qty) {
+      const r = weighed.product;
+      if (weighed.qty > r.onHand) return void toast({ tone: 'bad', text: `Only ${r.onHand} of ${r.product.name} in stock` });
+      setLines((ls) => [...ls.filter((l) => l.productId !== r.productId), { productId: r.productId, qty: weighed.qty! }]);
+      setQ('');
+      return;
+    }
     const hits = filtered();
-    const hit = exact ?? (hits.length === 1 ? hits[0] : undefined);
+    const hit = exact ?? weighed?.product ?? (hits.length === 1 ? hits[0] : undefined);
     if (hit) {
       add(hit);
       setQ('');
@@ -120,9 +147,25 @@ function Counter({ user }: { user: AppUser }) {
     search.current?.focus();
   }
 
+  /** No internet: keep the bill on this device; it is sent (once) when the connection is back. */
+  function queueOffline(method: PayMethod) {
+    const sale = outbox.queue({
+      storeId: store!.storeId,
+      items: lines.map((l) => ({ productId: l.productId, name: byId.get(l.productId)?.product.name ?? l.productId, qty: l.qty, price: byId.get(l.productId)?.sellingPrice ?? 0 })),
+      payment: { method: method as 'CASH' | 'UPI_QR' | 'CARD' },
+      buyer: buyer.name.trim() || buyer.gstin.trim() ? { name: buyer.name.trim() || null, gstin: buyer.gstin.trim() || null } : null,
+      estimate: preview?.totals.grandTotal ?? 0,
+    });
+    setPay(null);
+    setOfflineSlip(sale);
+    clearBill();
+  }
+
   async function commit(method: PayMethod, khataAccountId?: string) {
     if (!store || !lines.length) return;
     if (buyer.gstin.trim() && !gstinCheck?.valid) return toast({ tone: 'bad', text: `GSTIN: ${gstinCheck?.reason}` });
+    const canQueue = !cart && method !== 'KHATA' && featureOn('offlinePos');
+    if (canQueue && !outbox.online) return queueOffline(method);
     setBusy(true);
     try {
       const res = await data.commitSale({
@@ -138,7 +181,8 @@ function Counter({ user }: { user: AppUser }) {
       clearBill();
       stock.reload();
     } catch (e) {
-      toast({ tone: 'bad', text: errMsg(e) });
+      if (canQueue && isRetryable(e)) queueOffline(method);
+      else toast({ tone: 'bad', text: errMsg(e) });
     } finally {
       setBusy(false);
     }
@@ -168,6 +212,8 @@ function Counter({ user }: { user: AppUser }) {
       <header className="no-print glass sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
         <Brand sub="POS counter" />
         <LangSwitch />
+        <OutboxBadge box={outbox} />
+        {featureOn('weighingScale') ? <ScaleChip scale={scale} /> : null}
         <Select aria-label="Store" className="h-10 w-auto text-sm" value={storeId} onChange={(e) => { setStoreId(e.target.value); clearBill(); }}>
           {sellable.map((s) => (
             <option key={s.storeId} value={s.storeId}>
@@ -367,6 +413,20 @@ function Counter({ user }: { user: AppUser }) {
       </Dialog>
       <Dialog open={!!receipt} onOpenChange={(o) => !o && setReceipt(null)}>
         {receipt ? <ReceiptDialog r={receipt} onNew={() => setReceipt(null)} /> : null}
+        <Dialog open={!!offlineSlip} onOpenChange={(v) => !v && setOfflineSlip(null)}>
+          {offlineSlip ? (
+            <DialogContent title="Saved on this device" description="The internet is down. This bill is sent automatically when it is back, and gets its GST bill number then.">
+              <div className="grid gap-3">
+                <div className="num text-center text-3xl font-extrabold">≈ {rs(offlineSlip.estimate)}</div>
+                <p className="text-center text-[13px] text-muted">
+                  {offlineSlip.items.length} item{offlineSlip.items.length === 1 ? '' : 's'} · {offlineSlip.payment.method} · slip {offlineSlip.clientRef.slice(-6).toUpperCase()}
+                </p>
+                <p className="text-[13px] text-muted">Prices and stock are checked again when it is sent. If something changed, the bill shows up under “bills to send” for you to fix.</p>
+                <Button onClick={() => setOfflineSlip(null)}>Next customer</Button>
+              </div>
+            </DialogContent>
+          ) : null}
+        </Dialog>
       </Dialog>
     </div>
   );

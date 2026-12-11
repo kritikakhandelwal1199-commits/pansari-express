@@ -11,6 +11,7 @@ import { useData, useResource } from '@/lib/data/provider';
 import type { OrderRow } from '@/lib/data/types';
 import { ORDER_STATUS, PAYMENT_LABEL } from '@/lib/labels';
 import { errMsg, fmtTime, rs } from '@/lib/utils';
+import { AttendanceCard } from '@/components/attendance';
 
 const QUEUE: OrderRow['status'][] = ['PLACED', 'ACCEPTED', 'PICKING', 'PACKED'];
 
@@ -40,6 +41,7 @@ export default function PickQueue() {
 
   return (
     <>
+      <AttendanceCard storeId={storeId} />
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Pick & pack</h1>

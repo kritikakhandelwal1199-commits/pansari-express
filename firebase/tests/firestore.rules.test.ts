@@ -396,3 +396,20 @@ describe('Stage 5 · the shop books', () => {
     await assertFails(updateDoc(doc(ctx.staff(['S1']), 'purchase_orders/po1'), { status: 'RECEIVED' }));
   });
 });
+
+describe('Stage 6 · attendance + offline bill refs', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'attendance/a1'), { uid: 'staff1', vendorId: 'V1', storeId: 'S1', inMs: 1, outMs: null });
+      await setDoc(doc(c.firestore(), 'sale_refs/V1_off-x'), { vendorId: 'V1' });
+    });
+  });
+  it('own entries and the owner only; nobody writes or reads bill refs', async () => {
+    await assertSucceeds(getDoc(doc(ctx.staff(['S1']), 'attendance/a1')));
+    await assertFails(getDoc(doc(ctx.staff(['S1'], 'staff2'), 'attendance/a1')));
+    await assertSucceeds(getDoc(doc(ctx.seller(), 'attendance/a1')));
+    await assertFails(getDoc(doc(ctx.seller('V2'), 'attendance/a1')));
+    await assertFails(updateDoc(doc(ctx.staff(['S1']), 'attendance/a1'), { inMs: 0 }));
+    await assertFails(getDoc(doc(ctx.seller(), 'sale_refs/V1_off-x')));
+  });
+});

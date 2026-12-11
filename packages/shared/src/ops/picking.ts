@@ -1,6 +1,7 @@
 /**
  * Picking and stock counts for the staff app (Phase 4).
  */
+import { inStoreEan13 } from './counter.js';
 import type { Uqc } from '../schema.js';
 import type { BatchState } from '../inventory/stock.js';
 
@@ -55,7 +56,7 @@ export function buildPickList(
 export function matchScan(lines: PickLine[], code: string): PickLine | null {
   const c = code.trim();
   if (!c) return null;
-  return lines.find((l) => l.barcode && l.barcode === c) ?? lines.find((l) => l.productId === c) ?? null;
+  return lines.find((l) => l.barcode && l.barcode === c) ?? lines.find((l) => l.productId === c) ?? (c.startsWith('200') ? lines.find((l) => !l.barcode && inStoreEan13(l.productId) === c) : undefined) ?? null;
 }
 
 export interface CountEntry {

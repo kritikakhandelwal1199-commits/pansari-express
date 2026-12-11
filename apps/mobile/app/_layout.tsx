@@ -1,4 +1,5 @@
 import '@/lib/polyfills';
+import '@/lib/bgLocation';
 import '../global.css';
 import * as React from 'react';
 import { ActivityIndicator, View } from 'react-native';

@@ -10,6 +10,7 @@ import { useData, useResource } from '@/lib/data/provider';
 import type { OrderRow } from '@/lib/data/types';
 import { ORDER_STATUS, PAYMENT_LABEL } from '@/lib/labels';
 import { cn, errMsg, fmtTime, rs } from '@/lib/utils';
+import { AttendanceCard } from '@/components/attendance';
 
 function here(): Promise<{ lat: number; lng: number } | null> {
   if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null);
@@ -122,6 +123,7 @@ export default function RiderHome() {
 
   return (
     <div className="grid gap-3">
+      <AttendanceCard storeId={r.homeStoreId} />
       <Card className={cn('grid gap-3', r.isOnline ? 'border-leaf/40 bg-leaf/5' : '')}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

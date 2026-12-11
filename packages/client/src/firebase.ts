@@ -45,7 +45,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions }
 import { connectStorageEmulator, getDownloadURL, getStorage, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
 import { deliveredAtMs, type ReturnStatus, bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
-import type { SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, PnlReport, SupplierInput, ExpenseInput, PoStatus, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
+import type { AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, PnlReport, SupplierInput, ExpenseInput, PoStatus, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
 import { DataError } from './types';
 
 export interface FirebaseClientConfig {
@@ -1264,6 +1264,32 @@ export class FirebaseDataClient implements DataClient {
   }
   async profitAndLoss(opts: { fromMs: number; toMs: number; storeId?: string }) {
     return this.call<typeof opts, PnlReport>(this.staff, 'profitAndLoss')(opts);
+  }
+
+  /* ---------------------------------------------- stage 6 · attendance */
+  private attendanceFrom(id: string, d: DocumentData): AttendanceRow {
+    return { entryId: id, uid: d.uid, name: d.name ?? '', role: d.role ?? 'staff', storeId: d.storeId, inMs: d.inMs, outMs: d.outMs ?? null, inDistanceM: d.inDistanceM ?? null, outDistanceM: d.outDistanceM ?? null, flagged: d.flagged === true };
+  }
+  async clockIn(input: { storeId: string; location: { lat: number; lng: number } | null }) {
+    const out = await this.call<typeof input, { entryId: string }>(this.staff, 'clockIn')(input);
+    const s = await getDoc(doc(this.staff.db, COL.attendance, out.entryId));
+    return this.attendanceFrom(s.id, s.data() ?? {});
+  }
+  async clockOut(input: { location: { lat: number; lng: number } | null }) {
+    const out = await this.call<typeof input, { entryId: string }>(this.staff, 'clockOut')(input);
+    const s = await getDoc(doc(this.staff.db, COL.attendance, out.entryId));
+    return this.attendanceFrom(s.id, s.data() ?? {});
+  }
+  async myAttendance() {
+    const u = this.user();
+    const snap = await getDocs(query(collection(this.staff.db, COL.attendance), where('uid', '==', u.uid), orderBy('inMs', 'desc'), limit(14)));
+    const recent = snap.docs.map((d) => this.attendanceFrom(d.id, d.data()));
+    return { open: recent.find((a) => a.outMs === null) ?? null, recent };
+  }
+  async listAttendance(opts: { fromMs: number; toMs: number; storeId?: string }) {
+    const f = [where('vendorId', '==', this.vendorId()), ...(opts.storeId ? [where('storeId', '==', opts.storeId)] : []), where('inMs', '>=', opts.fromMs), where('inMs', '<=', opts.toMs)];
+    const snap = await getDocs(query(collection(this.staff.db, COL.attendance), ...f, orderBy('inMs', 'desc'), limit(2000)));
+    return snap.docs.map((d) => this.attendanceFrom(d.id, d.data()));
   }
 
   /* ---------------------------------------------- Phase 6 · notifications */

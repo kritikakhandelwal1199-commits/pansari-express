@@ -16,7 +16,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { defineString } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
-import { COL, financialYear, paiseToRupees, planSale, randomId, type InvoiceComputation, type PaymentMethod, type SaleSnapshot } from '@pansari/shared';
+import { COL, validClientRef, financialYear, paiseToRupees, planSale, randomId, type InvoiceComputation, type PaymentMethod, type SaleSnapshot } from '@pansari/shared';
 import { MockGstProvider } from '@pansari/adapters';
 import { db, writeAudit } from '../lib/admin.js';
 import { readKhataForSale, writeKhataCharge } from '../ops/khata.js';
@@ -38,6 +38,9 @@ interface CommitInput {
   simulateOutcome?: 'success' | 'fail';
   /** Payment method KHATA: the customer's credit account (counter only). */
   khataAccountId?: string;
+  /** Stage 6: bill made offline at the counter — the same ref is never billed twice. */
+  clientRef?: string;
+  offlineAtMs?: number;
 }
 
 export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
@@ -72,6 +75,13 @@ export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
     providerRef = `MOCK-${randomId(8)}`;
   }
 
+  // Offline counter bills carry a clientRef: a retry after a lost reply returns the first result.
+  const clientRef = channel === 'POS_WALKIN' && isCashier && validClientRef(d.clientRef) ? d.clientRef : null;
+  const refDoc = clientRef ? db.collection(COL.saleRefs).doc(`${vendorId}_${clientRef}`) : null;
+  if (refDoc) {
+    const seen = await refDoc.get();
+    if (seen.exists) return seen.get('result');
+  }
   const orderRef = db.collection(COL.orders).doc();
   const invoiceRef = db.collection(COL.invoices).doc(orderRef.id);
 
@@ -79,6 +89,7 @@ export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
   try {
     result = await db.runTransaction(async (tx) => {
       const nowMs = Date.now();
+      if (refDoc && (await tx.get(refDoc)).exists) throw new HttpsError('already-exists', 'This offline bill was already saved', { code: 'DUPLICATE_OFFLINE_BILL' });
       const store = await tx.get(storeSnap.ref);
       const vendor = await tx.get(db.collection(COL.vendors).doc(vendorId));
       if (!vendor.exists) throw new HttpsError('failed-precondition', 'Vendor profile missing');
@@ -214,6 +225,14 @@ export const commitSale = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
       });
       tx.set(counterRef, { vendorId, financialYear: plan.financialYear, lastSeq: plan.seq, updatedAt: FieldValue.serverTimestamp() });
       if (cartRef) tx.update(cartRef, { status: 'CONSUMED' });
+      if (refDoc)
+        tx.create(refDoc, {
+          vendorId,
+          storeId,
+          offlineAtMs: Number.isFinite(d.offlineAtMs) ? Number(d.offlineAtMs) : null,
+          createdAt: FieldValue.serverTimestamp(),
+          result: { orderId: orderRef.id, invoiceId: invoiceRef.id, invoiceNo: plan.invoiceNo, kind: plan.computation.kind, grandTotal: plan.computation.totals.grandTotal, totalTax: plan.computation.totals.totalTax, paymentRef: providerRef },
+        });
       return { plan, storeName: snapshot.store.name, upiVpa: (store.get('upiVpa') as string | null) ?? null };
     });
   } catch (e) {
