@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/components/text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { COD_LIMIT, couponTerms, DEFAULT_STORE_HOURS, deliverySlots, MIN_ORDER_VALUE, normaliseCouponCode, storeOpenAt, TIP_OPTIONS, type OnlinePaymentMethod } from '@pansari/shared';
 import type { CartQuote } from '@pansari/client';

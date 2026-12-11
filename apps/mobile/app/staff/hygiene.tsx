@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { RefreshControl, ScrollView, Text } from 'react-native';
+import { RefreshControl, ScrollView } from 'react-native';
+import { Text } from '@/components/text';
 import { HygieneEmpty, HygieneForm, HygieneItem } from '@/components/hygiene';
 import { StoreSwitch, useStore } from '@/components/role';
 import { useData, useResource } from '@/lib/data';

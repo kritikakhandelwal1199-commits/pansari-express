@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { router, useFocusEffect } from 'expo-router';
 import * as Location from 'expo-location';
 import { riderNextStatus, RIDER_COD_CASH_LIMIT, RIDER_PING_INTERVAL_MS } from '@pansari/shared';

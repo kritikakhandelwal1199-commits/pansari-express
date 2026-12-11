@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View, type PressableProps, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Pressable, View, type PressableProps, type TextInputProps } from 'react-native';
+import { Text, TextInput } from '@/components/text';
 import { formatINR } from '@pansari/shared';
 import { BRAND } from '@pansari/shared';
 

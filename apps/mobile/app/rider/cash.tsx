@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { useFocusEffect } from 'expo-router';
 import { RIDER_COD_CASH_LIMIT, RIDER_PAY_PER_DROP } from '@pansari/shared';
 import { Empty, fmtTime } from '@/components/role';

@@ -1,4 +1,5 @@
-import { ScrollView, Text } from 'react-native';
+import { ScrollView } from 'react-native';
+import { Text } from '@/components/text';
 import { VENDOR_KYC_DOCS } from '@pansari/shared';
 import { KycUploader } from '@/components/role';
 

@@ -1,5 +1,7 @@
 import * as React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
+import { LangSwitch } from '@/components/text';
 import { router, useFocusEffect } from 'expo-router';
 import { Button, Card, ErrorText, rs } from '@/components/ui';
 import { errMsg, useData, useResource } from '@/lib/data';
@@ -42,9 +44,12 @@ export default function Account() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
-      <Card className="gap-1">
-        <Text className="text-lg font-bold text-ink">{shop.profile?.displayName ?? 'Customer'}</Text>
-        <Text className="text-muted">{user?.phone}</Text>
+      <Card className="flex-row items-center justify-between gap-3">
+        <View className="flex-1 gap-1">
+          <Text className="text-lg font-bold text-ink">{shop.profile?.displayName ?? 'Customer'}</Text>
+          <Text className="text-muted">{user?.phone}</Text>
+        </View>
+        <LangSwitch />
       </Card>
       <Card className="gap-3">
         <Text className="text-[16px] font-bold text-ink">{BRAND.walletName}</Text>

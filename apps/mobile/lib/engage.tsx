@@ -4,7 +4,8 @@
  * and rating. Same rules as the website (packages/shared).
  */
 import * as React from 'react';
-import { AppState, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { AppState, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { router } from 'expo-router';
 import { Bell, Star, X } from 'lucide-react-native';
 import {

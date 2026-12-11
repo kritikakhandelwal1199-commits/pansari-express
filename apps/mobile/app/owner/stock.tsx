@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { FlatList, Text, TextInput, View } from 'react-native';
+import { FlatList, View } from 'react-native';
+import { Text, TextInput } from '@/components/text';
 import { useFocusEffect } from 'expo-router';
 import { fmtDate, Seg, StoreSwitch, useStore } from '@/components/role';
 import { Badge, rs } from '@/components/ui';

@@ -1,5 +1,7 @@
 import * as React from 'react';
-import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/components/text';
+import { LangSwitch } from '@/components/text';
 import { Link, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bike, ChevronDown, MapPin, MessageCircleQuestion, Search } from 'lucide-react-native';
@@ -105,6 +107,7 @@ export default function Shop() {
             </View>
           </View>
         </Pressable>
+        <LangSwitch />
         <BellButton />
         <Link href="/help" asChild>
           <Pressable accessibilityLabel="Help" className="h-10 w-10 items-center justify-center rounded-xl bg-kum">

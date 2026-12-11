@@ -1,6 +1,7 @@
 /** Hygiene checklists on the phone: staff fill them in, compliance reviews them. */
 import * as React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/text';
 import { COLD_RANGE, HYGIENE_KIND_LABEL, HYGIENE_QUESTIONS, type HygieneKind } from '@pansari/shared';
 import type { HygieneRow } from '@pansari/client';
 import { Empty, fmtTime, Picker } from '@/components/role';

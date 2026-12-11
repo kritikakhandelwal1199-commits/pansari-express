@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import { Button, ErrorText, Field } from '@/components/ui';

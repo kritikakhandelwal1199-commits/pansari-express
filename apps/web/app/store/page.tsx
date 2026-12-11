@@ -6,6 +6,7 @@ import { CalendarClock, CheckCircle2, Clock, Download, MapPin, Minus, Plus, QrCo
 import { CATEGORY_LABELS, computeInvoice, LOOSE_UNITS } from '@pansari/shared';
 import { buildUpiUri } from '@pansari/adapters';
 import { Brand, ErrorNote, Qr, useToast } from '@/components/common';
+import { LangSwitch } from '@/components/lang';
 import { ChatWidget } from '@/components/ChatWidget';
 import { Badge, Button, Field, Input, Skeleton } from '@/components/ui';
 import { useData, useGuest, useResource } from '@/lib/data/provider';
@@ -79,7 +80,10 @@ function Welcome({ store, token }: { store: StoreInfo; token: string }) {
   }
   return (
     <main className="mx-auto grid min-h-[calc(100dvh-28px)] max-w-md content-between gap-6 p-5">
-      <Brand sub="Walk-in shopping" />
+      <div className="flex items-start justify-between gap-3">
+        <Brand sub="Walk-in shopping" />
+        <LangSwitch />
+      </div>
       <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="grid gap-5 rounded-[28px] bg-kum p-6 text-kum-ink">
         <div className="flex items-center gap-2 text-sm font-semibold text-white/80">
           <ShieldCheck className="size-4" /> Genuine store QR

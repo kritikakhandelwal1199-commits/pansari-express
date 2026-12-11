@@ -1,6 +1,7 @@
 /** Stage 3 on the phone: rewards (points + referral), repeat orders, "repeat this order". */
 import * as React from 'react';
-import { Pressable, Share, Text, View } from 'react-native';
+import { Pressable, Share, View } from 'react-native';
+import { Text } from '@/components/text';
 import { router } from 'expo-router';
 import { BRAND, featureOn, REPEAT_EVERY_DAYS, repeatLabel, type RepeatEvery } from '@pansari/shared';
 import type { OrderRow, RepeatOrderRow } from '@pansari/client';

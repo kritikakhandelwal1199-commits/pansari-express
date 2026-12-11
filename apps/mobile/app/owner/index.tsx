@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { router, useFocusEffect } from 'expo-router';
 import { nextForwardStatus, operatorCanCancel, orderUpdateText, riderHasPicked, whatsappLink, type OrderStatus } from '@pansari/shared';
 import type { OrderRow } from '@pansari/client';

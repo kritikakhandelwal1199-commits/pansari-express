@@ -10,6 +10,7 @@ import { ShopProvider } from '@/lib/shop';
 import { RecaptchaHost } from '@/lib/live';
 import { SessionGuard, touchedNow } from '@/lib/engage';
 import { BRAND } from '@pansari/shared';
+import { LangProvider, useT } from '@/lib/lang';
 
 export default function RootLayout() {
   return (
@@ -22,28 +23,37 @@ export default function RootLayout() {
           </View>
         }
       >
+        <LangProvider>
         <ShopProvider>
           <View style={{ flex: 1 }} onTouchStart={touchedNow}>
+            <RootStack />
+          </View>
+          <SessionGuard />
+          <RecaptchaHost />
+        </ShopProvider>
+        </LangProvider>
+      </DataProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function RootStack() {
+  const t = useT();
+  return (
           <Stack screenOptions={{ headerTintColor: BRAND.colors.primary, headerStyle: { backgroundColor: BRAND.colors.background }, contentStyle: { backgroundColor: BRAND.colors.background } }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
-            <Stack.Screen name="login" options={{ title: 'Sign in', presentation: 'modal' }} />
-            <Stack.Screen name="address" options={{ title: 'Delivery address', presentation: 'modal' }} />
+            <Stack.Screen name="order/[id]" options={{ title: t('Order') }} />
+            <Stack.Screen name="login" options={{ title: t('Sign in'), presentation: 'modal' }} />
+            <Stack.Screen name="address" options={{ title: t('Delivery address'), presentation: 'modal' }} />
             <Stack.Screen name="help" options={{ title: `${BRAND.shortName} help`, presentation: 'modal' }} />
             <Stack.Screen name="owner" options={{ headerShown: false }} />
             <Stack.Screen name="staff" options={{ headerShown: false }} />
             <Stack.Screen name="rider" options={{ headerShown: false }} />
             <Stack.Screen name="compliance" options={{ headerShown: false }} />
             <Stack.Screen name="admin" options={{ headerShown: false }} />
-            <Stack.Screen name="pick/[id]" options={{ title: 'Pick order' }} />
-            <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
-            <Stack.Screen name="offers" options={{ title: 'Offers & festivals' }} />
+            <Stack.Screen name="pick/[id]" options={{ title: t('Pick order') }} />
+            <Stack.Screen name="notifications" options={{ title: t('Notifications') }} />
+            <Stack.Screen name="offers" options={{ title: t('Offers & festivals') }} />
           </Stack>
-          </View>
-          <SessionGuard />
-          <RecaptchaHost />
-        </ShopProvider>
-      </DataProvider>
-    </SafeAreaProvider>
   );
 }

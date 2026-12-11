@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { RIDER_KYC_DOCS, RIDER_VEHICLES, type RiderVehicle } from '@pansari/shared';
 import { KYC_STATUS, KycUploader, Picker } from '@/components/role';
 import { Badge, Button, Card, ErrorText, Field } from '@/components/ui';

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/components/text';
 import { useFocusEffect } from 'expo-router';
 import { GST_SLABS } from '@pansari/shared';
 import type { HsnRow } from '@pansari/client';

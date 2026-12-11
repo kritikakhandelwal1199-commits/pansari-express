@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
+import { Text } from '@/components/text';
 import { router, useFocusEffect } from 'expo-router';
 import { Badge, Button, rs } from '@/components/ui';
 import { useData, useResource } from '@/lib/data';

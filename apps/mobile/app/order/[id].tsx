@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { useLocalSearchParams } from 'expo-router';
 import { customerCanCancel, ONLINE_FLOW } from '@pansari/shared';
 import { Badge, Button, Card, ErrorText, rs } from '@/components/ui';

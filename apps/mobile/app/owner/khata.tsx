@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Linking, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/components/text';
 import { useFocusEffect } from 'expo-router';
 import { khataAge, khataReminderText, khataTotals, whatsappLink } from '@pansari/shared';
 import type { KhataAccountRow } from '@pansari/client';

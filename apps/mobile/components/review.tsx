@@ -1,6 +1,7 @@
 /** Screens shared by the compliance and admin apps: KYC queue, listing review, audit log. */
 import * as React from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { useFocusEffect } from 'expo-router';
 import type { KycDocRow, ProductInfo } from '@pansari/client';
 import { DOC_STATUS, DocImage, Empty, fmtTime, Picker, Seg, Sheet, shortDoc } from '@/components/role';

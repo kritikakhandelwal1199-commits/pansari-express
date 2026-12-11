@@ -8,6 +8,7 @@ import { useData, useStaff } from '@/lib/data/provider';
 import { errMsg } from '@/lib/utils';
 import { authErrorText, OTP_MAX_WRONG, otpSendBlocked, resendWaitSeconds } from '@pansari/shared';
 import { markJustLoggedIn } from '@/components/engage';
+import { LangSwitch } from '@/components/lang';
 
 const SENT_KEY = 'px-otp-sent';
 const sentLog = (phone: string): number[] => {
@@ -118,7 +119,10 @@ function LoginInner() {
 
   return (
     <main className="mx-auto grid min-h-[calc(100dvh-28px)] max-w-md content-center gap-6 px-4 py-10">
-      <Brand sub={forShop ? 'Sign in to order — any mobile number works' : 'Sign in'} />
+      <div className="flex items-start justify-between gap-3">
+        <Brand sub={forShop ? 'Sign in to order — any mobile number works' : 'Sign in'} />
+        <LangSwitch />
+      </div>
       {user ? (
         <Card className="flex items-center justify-between gap-3">
           <div className="text-sm">

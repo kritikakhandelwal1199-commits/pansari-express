@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/components/text';
 import { router } from 'expo-router';
 import { reply, suggestionsFor, type ChatAction } from '@pansari/shared';
 import { rs } from '@/components/ui';

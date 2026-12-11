@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { router, useFocusEffect } from 'expo-router';
 import { istDayStart, khataTotals, monthCompare, salesByDay, topItems } from '@pansari/shared';
 import { StoreSwitch, useStore } from '@/components/role';

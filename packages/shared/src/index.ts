@@ -31,3 +31,4 @@ export * from './ops/search.js';
 export * from './brand.js';
 export * from './ops/returns.js';
 export * from './ops/loyalty.js';
+export * from './i18n/index.js';

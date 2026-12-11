@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import type { ProductInfo } from '@pansari/client';
 import { ProductFinder } from '@/components/ops';
 import { StoreSwitch, toPaise, useStore } from '@/components/role';

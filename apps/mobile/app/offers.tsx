@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
+import { Text } from '@/components/text';
 import { couponTerms, FESTIVAL_THEME_IDS, FESTIVAL_THEMES, istDayKey, istDayStartMs, promoState, type FestivalTheme } from '@pansari/shared';
 import type { PromoKind } from '@pansari/client';
 import { RoleGate } from '@/components/role';

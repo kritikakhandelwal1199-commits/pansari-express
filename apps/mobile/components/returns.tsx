@@ -3,7 +3,8 @@
  * the owner / staff approve or reject (ReturnsList, used by the owner Returns screen).
  */
 import * as React from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Switch, View } from 'react-native';
+import { Text } from '@/components/text';
 import { BRAND, RETURN_REASON_LABEL, RETURN_REASONS, RETURN_WINDOW_MS, type ReturnReason } from '@pansari/shared';
 import type { OrderRow, ReturnRow } from '@pansari/client';
 import { Empty, fmtTime, Seg, Sheet } from '@/components/role';

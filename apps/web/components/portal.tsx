@@ -13,6 +13,7 @@ import { useData } from '@/lib/data/provider';
 import { NotificationBell } from '@/components/engage';
 import type { AppUser, StoreInfo } from '@/lib/data/types';
 import { cn } from '@/lib/utils';
+import { LangSwitch } from '@/components/lang';
 
 export interface NavItem {
   href: string;
@@ -77,6 +78,7 @@ export function PortalShell({
             <Brand sub={sub} className="shrink-0" />
             <div className="flex min-w-0 items-center gap-2">
               {storePicker}
+              <LangSwitch />
               <NotificationBell />
               <Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => data.signOut()}>
                 <LogOut className="size-5" />
@@ -99,7 +101,8 @@ export function PortalShell({
         <div className="flex items-center justify-between gap-3 lg:block">
           <div className="flex items-center justify-between gap-2">
             <Brand sub={sub} />
-            <NotificationBell />
+            <LangSwitch />
+              <NotificationBell />
           </div>
           <div className="lg:mt-6">{storePicker}</div>
         </div>

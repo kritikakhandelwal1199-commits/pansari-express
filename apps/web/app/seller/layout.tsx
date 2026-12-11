@@ -12,6 +12,7 @@ import type { AppUser } from '@/lib/data/types';
 import { SellerContext, type SellerCtx } from '@/components/seller';
 import { cn } from '@/lib/utils';
 import { featureOn, type BrandFeature } from '@pansari/shared';
+import { LangSwitch } from '@/components/lang';
 
 const NAV = [
   { href: '/seller', label: 'Dashboard', icon: LayoutGrid, roles: ['seller', 'staff', 'super_admin'] },
@@ -48,6 +49,7 @@ function Shell({ user, children }: { user: AppUser; children: React.ReactNode })
           <div className="flex items-center justify-between gap-3 lg:block">
             <div className="flex items-center justify-between gap-2">
               <Brand sub="Seller portal" />
+              <LangSwitch />
               <NotificationBell />
             </div>
             <div className="flex items-center gap-2 lg:mt-6 lg:grid">

@@ -1,6 +1,7 @@
 /** Order + stock helpers shared by the owner and staff apps. */
 import * as React from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
+import { Text } from '@/components/text';
 import type { OrderRow, ProductInfo } from '@pansari/client';
 import { DocImage, Picker, Scanner } from '@/components/role';
 import { ErrorText, Field, rs } from '@/components/ui';

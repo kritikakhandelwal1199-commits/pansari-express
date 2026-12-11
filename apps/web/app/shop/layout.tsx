@@ -6,6 +6,7 @@ import { ChatWidget } from '@/components/ChatWidget';
 import { ShopNav, ShopProvider, deliveryText, useShop } from '@/components/shop';
 import { NotificationBell } from '@/components/engage';
 import { cn } from '@/lib/utils';
+import { LangSwitch } from '@/components/lang';
 
 function Header() {
   const shop = useShop();
@@ -26,7 +27,8 @@ function Header() {
           </span>
         </button>
         <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
-          <NotificationBell />
+          <LangSwitch />
+              <NotificationBell />
           <button onClick={() => window.dispatchEvent(new Event('px-help-toggle'))} className="grid size-10 shrink-0 place-items-center rounded-xl bg-kum text-kum-ink" aria-label="Help">
             <MessageCircleQuestion className="size-5" />
           </button>
@@ -35,7 +37,8 @@ function Header() {
           Pansari Express
         </Link>
         <nav className="hidden items-center gap-1 sm:flex" aria-label="Account">
-          <NotificationBell />
+          <LangSwitch />
+              <NotificationBell />
           <Link href="/shop/orders" className="flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold hover:bg-surface-2">
             <Package className="size-4" /> Orders
           </Link>

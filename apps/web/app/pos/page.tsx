@@ -12,6 +12,7 @@ import { useData, useResource } from '@/lib/data/provider';
 import type { AppUser, InventoryRow, SaleResult } from '@/lib/data/types';
 import { cn, errMsg, openPdf, rs } from '@/lib/utils';
 import { BRAND, featureOn } from '@pansari/shared';
+import { LangSwitch } from '@/components/lang';
 
 type Line = { productId: string; qty: number };
 type PayMethod = 'CASH' | 'UPI_QR' | 'CARD' | 'KHATA';
@@ -166,6 +167,7 @@ function Counter({ user }: { user: AppUser }) {
     <div className="flex min-h-dvh flex-col">
       <header className="no-print glass sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
         <Brand sub="POS counter" />
+        <LangSwitch />
         <Select aria-label="Store" className="h-10 w-auto text-sm" value={storeId} onChange={(e) => { setStoreId(e.target.value); clearBill(); }}>
           {sellable.map((s) => (
             <option key={s.storeId} value={s.storeId}>

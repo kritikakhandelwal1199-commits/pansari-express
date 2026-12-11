@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/text';
 import { Bell, BellRing, Heart } from 'lucide-react-native';
 import { BRAND, featureOn, suggestSubstitutes } from '@pansari/shared';
 import type { InventoryRow } from '@pansari/client';

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
 import { router, useFocusEffect } from 'expo-router';
 import { fmtTime, Who } from '@/components/role';
 import { Button, Card } from '@/components/ui';

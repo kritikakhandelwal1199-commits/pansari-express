@@ -1,5 +1,7 @@
 import * as React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/text';
+import { LangSwitch } from '@/components/text';
 import { router } from 'expo-router';
 import { Button, ErrorText, Field } from '@/components/ui';
 import { errMsg, useData } from '@/lib/data';
@@ -53,7 +55,10 @@ export default function Login() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled">
-      <Text className="text-2xl font-extrabold text-kum">{BRAND.name}</Text>
+      <View className="flex-row items-center justify-between">
+        <Text className="text-2xl font-extrabold text-kum">{BRAND.name}</Text>
+        <LangSwitch />
+      </View>
       <Text className="text-muted">Sign in with your mobile number. Demo OTP is 123456.</Text>
       {!vid ? (
         <>

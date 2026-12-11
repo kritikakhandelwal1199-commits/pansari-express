@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/components/text';
 import { countVariance, type BatchState } from '@pansari/shared';
 import type { ProductInfo } from '@pansari/client';
 import { ProductFinder } from '@/components/ops';
