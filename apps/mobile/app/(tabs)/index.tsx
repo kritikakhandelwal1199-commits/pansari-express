@@ -7,7 +7,7 @@ import { buyAgainList, CATEGORY_LABELS, couponTerms, hoursLabel, searchItems, st
 import { BannerStrip, BellButton, DailyPopupModal, PriceText } from '@/lib/engage';
 import { productArt, type InventoryRow } from '@pansari/client';
 import { SvgXml } from 'react-native-svg';
-import { QtyButton } from '@/components/QtyButton';
+import { QtyButton, WishHeart } from '@/components/QtyButton';
 import { rs } from '@/components/ui';
 import { useShop } from '@/lib/shop';
 import { useData, useResource } from '@/lib/data';
@@ -28,6 +28,7 @@ function Product({ r }: { r: InventoryRow }) {
           <Text className="text-xs font-bold text-muted">{CATEGORY_LABELS[r.product.category as keyof typeof CATEGORY_LABELS] ?? ''}</Text>
         )}
         <Text className="absolute bottom-1 left-1 rounded-md bg-white/80 px-1.5 text-xs font-bold text-ink">{r.product.netQuantity}</Text>
+        <WishHeart productId={r.productId} />
         {off >= 5 ? <Text className={`absolute left-1.5 top-1.5 overflow-hidden rounded-md px-1.5 text-[11px] font-extrabold text-white ${r.salePercent ? 'bg-leaf' : 'bg-[#2f6fd6]'}`}>{off}% OFF</Text> : null}
       </View>
       <Text numberOfLines={2} className="mt-2 min-h-[36px] text-[14px] font-bold leading-snug text-ink">
@@ -74,7 +75,7 @@ export default function Shop() {
   const shop = useShop();
   const [q, setQ] = React.useState('');
   const [cat, setCat] = React.useState('');
-  const list = searchItems(shop.catalog.filter((r) => !cat || r.product.category === cat), q, (r) => ({ name: r.product.name, nameHi: r.product.nameHi, brand: r.product.brand }));
+  const list = searchItems(shop.catalog.filter((r) => (cat === 'saved' ? shop.wish.has(r.productId) : !cat || r.product.category === cat)), q, (r) => ({ name: r.product.name, nameHi: r.product.nameHi, brand: r.product.brand }));
   const ok = shop.check?.serviceable;
   const promos = shop.promos;
   const closed = promos?.hours && !storeOpenAt(promos.hours, Date.now());
@@ -149,7 +150,7 @@ export default function Shop() {
               <TextInput value={q} onChangeText={setQ} placeholder="Search kesar, kaju, almond, kapur…" placeholderTextColor="#b3a090" className="ml-2 flex-1 text-base text-ink" accessibilityLabel="Search products" />
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {[['', 'All'], ...Object.entries(CATEGORY_LABELS)].map(([k, v]) => (
+              {[['', 'All'], ...(shop.wish.size ? [['saved', `♥ Saved (${shop.wish.size})`]] : []), ...Object.entries(CATEGORY_LABELS)].map(([k, v]) => (
                 <Pressable key={k} onPress={() => setCat(k!)} className={`h-9 justify-center rounded-full border px-3.5 ${cat === k ? 'border-kum bg-kum' : 'border-line bg-surface'}`}>
                   <Text className={`text-[13px] font-semibold ${cat === k ? 'text-white' : 'text-ink'}`}>{v}</Text>
                 </Pressable>

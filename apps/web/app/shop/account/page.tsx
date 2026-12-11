@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { BookOpen, Loader2, LogOut, MapPin, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
 import { ErrorNote, useToast } from '@/components/common';
 import { AddressForm, useShop } from '@/components/shop';
+import { RepeatOrdersCard, RewardsCard } from '@/components/loyalty';
 import { Button, Card, CardTitle, Dialog, DialogContent, EmptyState, Field, Input } from '@/components/ui';
 import { useData, useResource } from '@/lib/data/provider';
 import type { Address } from '@/lib/data/types';
 import { cn, errMsg, fmtTime, rs, toPaise } from '@/lib/utils';
 import { BRAND } from '@pansari/shared';
 
-const TXN_LABEL = { TOPUP: 'Money added', ORDER_DEBIT: 'Paid for order', REFUND: 'Refund', ADJUSTMENT: 'Adjustment' } as const;
+const TXN_LABEL = { TOPUP: 'Money added', ORDER_DEBIT: 'Paid for order', REFUND: 'Refund', ADJUSTMENT: 'Adjustment', REWARD: 'Reward' } as const;
 
 export default function AccountPage() {
   const shop = useShop();
@@ -140,6 +141,9 @@ export default function AccountPage() {
           <p className="text-[12px] text-muted">Pay at the counter by cash or UPI. The shop records it and your balance updates here.</p>
         </Card>
       ) : null}
+
+      <RewardsCard />
+      <RepeatOrdersCard />
 
       <Card className="grid gap-3">
         <div className="flex items-center justify-between">

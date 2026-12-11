@@ -16,6 +16,7 @@ import {
   financialYear,
   formatInvoiceNo,
   planReturnRequest,
+  pointsClawback,
   planReturnRestock,
   ReturnError,
   storeReturnNotif,
@@ -146,7 +147,9 @@ export const decideReturn = onCall(async (req) => {
         for (const l of plan.ledger) tx.create(db.collection(COL.stockLedger).doc(), { storeId, vendorId, productId: l.productId, batchId: l.batchId, movement: l.movement, qtyDelta: l.qtyDelta, balanceAfter: l.balanceAfter, refType: 'RETURN', refId: returnId, reason: 'Customer return', byUid: c.uid, at: FieldValue.serverTimestamp() });
       }
       const balance = Number(user.get('walletBalance') ?? 0) + refund;
-      tx.set(userRef, { walletBalance: balance, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      const back = pointsClawback(refund, Number(user.get('loyaltyPoints') ?? 0));
+      tx.set(userRef, { walletBalance: balance, ...(back > 0 ? { loyaltyPoints: FieldValue.increment(-back) } : {}), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      if (back > 0) tx.create(db.collection(COL.rewards).doc(), { uid: customerUid, kind: 'CLAWBACK', points: -back, amount: 0, refId: orderRef.id, note: `Points taken back for returned items (${creditNoteNo})`, at: FieldValue.serverTimestamp() });
       tx.create(db.collection(COL.walletTxns).doc(), { uid: customerUid, kind: 'REFUND', amount: refund, balanceAfter: balance, refId: orderRef.id, note: `Refund for returned items (${creditNoteNo})`, at: FieldValue.serverTimestamp() });
       tx.update(retRef, { status: 'APPROVED', refund, decidedMs: nowMs, decidedBy: c.uid, decisionNote: note, restocked: ids, creditNoteNo });
       tx.update(orderRef, { returnStatus: 'APPROVED', refundedAmount: FieldValue.increment(refund), updatedAt: FieldValue.serverTimestamp() });

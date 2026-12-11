@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp, Timestamp, collection, query, where, getDocs } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, updateDoc, serverTimestamp, Timestamp, collection, query, where, getDocs } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 const now = () => Math.floor(Date.now() / 1000);
@@ -337,5 +337,38 @@ describe('Returns · refunds and credit notes', () => {
     await assertFails(updateDoc(doc(ctx.seller(), 'returns/r1'), { status: 'APPROVED' }));
     await assertFails(setDoc(doc(ctx.customer(), 'returns/r2'), { vendorId: 'V1', storeId: 'S1', customerUid: 'cust1', refund: 999999 }));
     await assertFails(setDoc(doc(ctx.seller(), 'credit_notes/c2'), { vendorId: 'V1', grandTotal: 1 }));
+  });
+});
+
+describe('Stage 3 · wishlist, alerts, rewards, repeat orders', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'rewards/earn_o1'), { uid: 'cust1', kind: 'EARN', points: 5 });
+      await setDoc(doc(db, 'repeat_orders/rp1'), { uid: 'cust1', active: true, nextRunMs: 1 });
+      await setDoc(doc(db, 'referral_codes/PANABCDE'), { uid: 'cust1' });
+      await setDoc(doc(db, 'users/cust1'), { uid: 'cust1', loyaltyPoints: 5, walletBalance: 0, displayName: 'P', addresses: [] });
+    });
+  });
+  it('customers keep their own wishlist and alerts, nobody else', async () => {
+    await assertSucceeds(setDoc(doc(ctx.customer(), 'users/cust1/wishlist/P1'), { productId: 'P1', addedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(ctx.customer(), 'users/cust1/wishlist/P2'), { productId: 'P1', addedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(ctx.customer('cust2'), 'users/cust1/wishlist/P3'), { productId: 'P3', addedAt: serverTimestamp() }));
+    await assertSucceeds(getDocs(collection(ctx.customer(), 'users/cust1/wishlist')));
+    await assertSucceeds(deleteDoc(doc(ctx.customer(), 'users/cust1/wishlist/P1')));
+    await assertSucceeds(setDoc(doc(ctx.customer(), 'stock_alerts/cust1_S1_P1'), { uid: 'cust1', storeId: 'S1', productId: 'P1', createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(ctx.customer(), 'stock_alerts/cust2_S1_P1'), { uid: 'cust2', storeId: 'S1', productId: 'P1', createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(ctx.customer(), 'stock_alerts/x'), { uid: 'cust1', storeId: 'S1', productId: 'P1', createdAt: serverTimestamp() }));
+    await assertSucceeds(getDocs(query(collection(ctx.customer(), 'stock_alerts'), where('uid', '==', 'cust1'), where('storeId', '==', 'S1'))));
+    await assertFails(getDoc(doc(ctx.customer('cust2'), 'stock_alerts/cust1_S1_P1')));
+  });
+  it('points, referral codes and repeat orders are read-only and private', async () => {
+    await assertSucceeds(getDoc(doc(ctx.customer(), 'rewards/earn_o1')));
+    await assertFails(getDoc(doc(ctx.customer('cust2'), 'rewards/earn_o1')));
+    await assertFails(setDoc(doc(ctx.customer(), 'rewards/x'), { uid: 'cust1', kind: 'EARN', points: 9999 }));
+    await assertSucceeds(getDoc(doc(ctx.customer(), 'repeat_orders/rp1')));
+    await assertFails(updateDoc(doc(ctx.customer(), 'repeat_orders/rp1'), { nextRunMs: 0 }));
+    await assertFails(getDoc(doc(ctx.customer(), 'referral_codes/PANABCDE')));
+    await assertFails(updateDoc(doc(ctx.customer(), 'users/cust1'), { loyaltyPoints: 9999, updatedAt: serverTimestamp() }));
   });
 });

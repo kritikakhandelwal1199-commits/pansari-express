@@ -8,8 +8,8 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Loader2, LocateFixed, MapPin, Package, Plus, ShoppingBag, Trash2, User } from 'lucide-react';
-import { deliveryFee, MIN_ORDER_VALUE, roundHalfUp } from '@pansari/shared';
+import { Bell, BellRing, Heart, Home, Loader2, LocateFixed, MapPin, Package, Plus, ShoppingBag, Trash2, User } from 'lucide-react';
+import { deliveryFee, featureOn, MIN_ORDER_VALUE, roundHalfUp, suggestSubstitutes } from '@pansari/shared';
 import { useToast } from '@/components/common';
 import { Button, DialogContent, Dialog, Field, Input } from '@/components/ui';
 import { useData, useResource, useStaff } from '@/lib/data/provider';
@@ -56,6 +56,12 @@ export interface ShopCtx {
   openLocation: () => void;
   /** Live festival banners, popup, sales, offer codes and store hours for the serving store. */
   promos: ShopPromos | null;
+  /** Saved items (customer). */
+  wish: Set<string>;
+  toggleWish: (productId: string) => void;
+  /** "Tell me when it is back" at the serving store. */
+  alerts: Set<string>;
+  toggleAlert: (productId: string) => void;
 }
 
 const Ctx = React.createContext<ShopCtx | null>(null);
@@ -105,6 +111,39 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const catalogRes = useResource(() => (storeId ? data.shopCatalog(storeId) : Promise.resolve([] as InventoryRow[])), [data, storeId]);
   const catalog = catalogRes.data ?? [];
   const promosRes = useResource(() => (storeId ? data.shopPromos(storeId) : Promise.resolve(null)), [data, storeId]);
+  const wishRes = useResource(() => (isCustomer && featureOn('wishlist') ? data.listWishlist() : Promise.resolve([] as string[])), [data, user?.uid, isCustomer]);
+  const alertRes = useResource(() => (isCustomer && storeId ? data.listStockAlerts(storeId) : Promise.resolve([] as string[])), [data, user?.uid, isCustomer, storeId]);
+  const [wish, setWish] = React.useState<Set<string>>(new Set());
+  const [alerts, setAlerts] = React.useState<Set<string>>(new Set());
+  React.useEffect(() => setWish(new Set(wishRes.data ?? [])), [wishRes.data]);
+  React.useEffect(() => setAlerts(new Set(alertRes.data ?? [])), [alertRes.data]);
+  const flip = (set: Set<string>, id: string, on: boolean) => {
+    const n = new Set(set);
+    if (on) n.add(id);
+    else n.delete(id);
+    return n;
+  };
+  const toggleWish = (productId: string) => {
+    if (!isCustomer) return toast({ tone: 'info', text: 'Sign in to save items.' });
+    const on = !wish.has(productId);
+    setWish((w) => flip(w, productId, on));
+    data.setWishlist(productId, on).catch((e) => {
+      setWish((w) => flip(w, productId, !on));
+      toast({ tone: 'bad', text: errMsg(e) });
+    });
+  };
+  const toggleAlert = (productId: string) => {
+    if (!isCustomer || !storeId) return toast({ tone: 'info', text: 'Sign in and we will tell you when it is back.' });
+    const on = !alerts.has(productId);
+    setAlerts((a) => flip(a, productId, on));
+    data
+      .setStockAlert(storeId, productId, on)
+      .then(() => on && toast({ tone: 'good', text: 'We will tell you when it is back in stock.' }))
+      .catch((e) => {
+        setAlerts((a) => flip(a, productId, !on));
+        toast({ tone: 'bad', text: errMsg(e) });
+      });
+  };
 
   // A different store now serves this address: the cart belongs to the old store.
   React.useEffect(() => {
@@ -180,6 +219,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     },
     openLocation: () => setLocOpen(true),
     promos: promosRes.data ?? null,
+    wish,
+    toggleWish,
+    alerts,
+    toggleAlert,
   };
 
   return (
@@ -381,7 +424,7 @@ export function QtyButton({ row, compact }: { row: InventoryRow; compact?: boole
   const { cart, setQty } = useShop();
   const n = cart[row.productId] ?? 0;
   const max = Math.floor(row.onHand);
-  if (row.onHand <= 0) return <span className="text-[13px] font-semibold text-muted">Out of stock</span>;
+  if (row.onHand <= 0) return <OutOfStock row={row} />;
   if (!n)
     return (
       <Button variant="outline" size="sm" className={cn('border-leaf font-extrabold text-leaf', compact ? 'px-4' : 'px-5')} onClick={() => setQty(row.productId, 1)} aria-label={`Add ${row.product.name}`}>
@@ -402,3 +445,57 @@ export function QtyButton({ row, compact }: { row: InventoryRow; compact?: boole
 }
 
 export const money = rs;
+
+/** Heart on a product card (saved items). */
+export function WishHeart({ productId, className }: { productId: string; className?: string }) {
+  const { wish, toggleWish } = useShop();
+  if (!featureOn('wishlist')) return null;
+  const on = wish.has(productId);
+  return (
+    <button type="button" aria-pressed={on} aria-label={on ? 'Remove from saved items' : 'Save item'} onClick={() => toggleWish(productId)} className={cn('grid size-8 place-items-center rounded-full bg-white/85 shadow-sm', className)}>
+      <Heart className={cn('size-4', on ? 'fill-kum text-kum' : 'text-[#23140b]')} />
+    </button>
+  );
+}
+
+/** Out of stock: "Notify me" + similar items that are in stock. */
+function OutOfStock({ row }: { row: InventoryRow }) {
+  const { alerts, toggleAlert, catalog } = useShop();
+  const [open, setOpen] = React.useState(false);
+  const on = alerts.has(row.productId);
+  const toCand = (r: InventoryRow) => ({ productId: r.productId, name: r.product.name, category: r.product.category, price: r.salePrice ?? r.shelfPrice, inStock: r.onHand > 0 });
+  const subs = suggestSubstitutes(toCand(row), catalog.map(toCand), 4);
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <button type="button" onClick={() => toggleAlert(row.productId)} aria-pressed={on} className={cn('flex h-8 items-center gap-1 rounded-lg border px-2 text-[12px] font-bold', on ? 'border-leaf bg-leaf/10 text-leaf' : 'border-line text-ink')}>
+        {on ? <BellRing className="size-3.5" /> : <Bell className="size-3.5" />}
+        {on ? 'We\'ll tell you' : 'Notify me'}
+      </button>
+      {subs.length ? (
+        <button type="button" className="text-[12px] font-semibold text-kum underline-offset-2 hover:underline" onClick={() => setOpen(true)}>
+          Similar items
+        </button>
+      ) : null}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent title="Similar items in stock" description={`${row.product.name} is out of stock right now.`}>
+          <ul className="grid gap-2">
+            {subs.map((c) => {
+              const r = catalog.find((x) => x.productId === c.productId)!;
+              return (
+                <li key={c.productId} className="flex items-center justify-between gap-3 rounded-xl border border-line p-2.5">
+                  <div className="min-w-0">
+                    <div className="truncate font-bold">{r.product.name}</div>
+                    <div className="num text-[13px] text-muted">
+                      {r.product.netQuantity} · {rs(c.price)}
+                    </div>
+                  </div>
+                  <QtyButton row={r} compact />
+                </li>
+              );
+            })}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

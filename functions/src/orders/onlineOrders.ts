@@ -124,7 +124,7 @@ async function serviceability(location: { lat: number; lng: number }) {
   return { ...r, fees };
 }
 
-function walletWrite(tx: Transaction, uid: string, balanceBefore: number, amount: number, kind: 'TOPUP' | 'ORDER_DEBIT' | 'REFUND', refId: string | null, note: string) {
+export function walletWrite(tx: Transaction, uid: string, balanceBefore: number, amount: number, kind: 'TOPUP' | 'ORDER_DEBIT' | 'REFUND' | 'REWARD', refId: string | null, note: string) {
   const after = balanceBefore + amount;
   if (after < 0) throw new HttpsError('failed-precondition', 'Wallet balance is not enough');
   tx.set(db.collection(COL.users).doc(uid), { walletBalance: after, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -135,7 +135,7 @@ function walletWrite(tx: Transaction, uid: string, balanceBefore: number, amount
 /* ------------------------------------------------------------------ */
 /* placeOrder + quoteOrder                                              */
 /* ------------------------------------------------------------------ */
-type OrderReq = { addressId?: string; storeId?: string; items?: { productId: string; qty: number }[]; paymentMethod?: string; simulateOutcome?: 'success' | 'fail'; couponCode?: string | null; tip?: number; slot?: { startMs: number; endMs: number } | null };
+export type OrderReq = { addressId?: string; storeId?: string; items?: { productId: string; qty: number }[]; paymentMethod?: string; simulateOutcome?: 'success' | 'fail'; couponCode?: string | null; tip?: number; slot?: { startMs: number; endMs: number } | null };
 
 function parseOrderReq(d: OrderReq) {
   const addressId = id(d.addressId, 'addressId');
@@ -219,7 +219,11 @@ export const quoteOrder = onCall({ timeoutSeconds: 30 }, async (req) => {
 export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
   const c = caller(req);
   requireCustomer(c);
-  const d = (req.data ?? {}) as OrderReq;
+  return placeOrderFor(c, (req.data ?? {}) as OrderReq, (req.auth?.token.phone_number as string | undefined) ?? null);
+});
+
+/** The one way an online order is placed — by the customer (placeOrder) or by a repeat order (stage 3). */
+export async function placeOrderFor(c: Caller, d: OrderReq, phone: string | null, source: 'customer' | 'repeat' = 'customer') {
   const r = parseOrderReq(d);
   const method = r.method;
   const ctx = await orderContext(c, r);
@@ -268,7 +272,8 @@ export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
         storeId: store.id,
         vendorId: snap.store.vendorId,
         customerUid: c.uid,
-        customerPhone: (req.auth?.token.phone_number as string | undefined) ?? null,
+        customerPhone: phone,
+        source,
         customerName: displayName,
         guestUid: null,
         lines: plan.lines,
@@ -303,9 +308,9 @@ export const placeOrder = onCall({ timeoutSeconds: 60, memory: '512MiB' }, async
   } catch (e) {
     orderErr(e);
   }
-  await writeAudit({ actorUid: c.uid, actorRole: 'customer', action: 'order.place', target: { collection: COL.orders, id: orderRef.id }, after: { total: out.grand, payable: out.payable, method, storeId: out.storeId, coupon: out.couponCode, slot } });
+  await writeAudit({ actorUid: c.uid, actorRole: 'customer', action: 'order.place', target: { collection: COL.orders, id: orderRef.id }, after: { total: out.grand, payable: out.payable, method, storeId: out.storeId, coupon: out.couponCode, slot, source } });
   return { orderId: orderRef.id, grandTotal: out.grand, etaMinutes: slot ? null : svc.etaMinutes };
-});
+}
 
 /* ------------------------------------------------------------------ */
 /* cancel helpers                                                       */

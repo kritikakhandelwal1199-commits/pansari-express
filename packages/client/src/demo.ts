@@ -134,9 +134,10 @@ import {
   type DeviceInfo,
   type StoreHours,
 } from '@pansari/shared';
+import { RewardError, LOYALTY, REFERRAL, goodsValue, pointsFor, pointsClawback, planRedeem, referralCodeFor, normaliseReferralCode, checkReferral, nextRepeatRun, advanceRepeat, validateRepeat, rewardTexts, type RepeatEvery, storeOpenAt, deliverySlots } from '@pansari/shared';
 import { BRAND, ReturnError, planReturnRequest, creditNoteComputation, planReturnRestock, creditNotePrefix, deliveredAtMs, storeReturnNotif, customerReturnNotif, type ReturnLine, type ReturnStatus } from '@pansari/shared';
 import { LocalGeoProvider, MockGstProvider } from '@pansari/adapters';
-import type { ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
+import type { RewardEntry, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
 import { DataError } from './types';
 
 const KEY = 'pansari-demo-v3';
@@ -234,6 +235,26 @@ interface Profile {
   displayName: string | null;
   addresses: Address[];
   walletBalance: number;
+  /* stage 3 */
+  points?: number;
+  referredBy?: string | null;
+  referralStatus?: 'PENDING' | 'DONE' | null;
+  referralCount?: number;
+}
+interface RepeatRec {
+  repeatId: string;
+  uid: string;
+  storeId: string;
+  addressId: string;
+  items: { productId: string; qty: number }[];
+  every: RepeatEvery;
+  hourIst: number;
+  payment: 'COD' | 'WALLET';
+  active: boolean;
+  nextRunMs: number;
+  lastRunMs: number | null;
+  lastOrderId: string | null;
+  lastError: string | null;
 }
 interface State {
   stores: (StoreInfo & { isActive: boolean; acceptsOnline: boolean; location: { lat: number; lng: number } })[];
@@ -268,6 +289,11 @@ interface State {
   khata: { accounts: KhataAccount[]; entries: KhataEntry[] };
   returns: ReturnRec[];
   creditNotes: CreditNoteRec[];
+  /* stage 3 */
+  rewards?: (RewardEntry & { uid: string })[];
+  wishlist?: Record<string, string[]>;
+  stockAlerts?: { uid: string; storeId: string; productId: string }[];
+  repeats?: RepeatRec[];
   /* Phase 6 */
   promos?: { banners: Banner[]; sales: SaleEvent[]; coupons: Coupon[]; couponUses: Record<string, number> };
   notifs?: Notif[];
@@ -372,6 +398,10 @@ function migrate(st: State, now = Date.now()): State {
   st.audit ??= [];
   st.returns ??= [];
   st.creditNotes ??= [];
+  st.rewards ??= [];
+  st.wishlist ??= {};
+  st.stockAlerts ??= [];
+  st.repeats ??= [];
   st.riders ??= {};
   st.kyc ??= [];
   st.vendorKyc ??= {};
@@ -463,7 +493,7 @@ function wrap(e: unknown): never {
   if (e instanceof DataError) throw e;
   if (e instanceof StockError) throw new DataError(e.message, e.code, { productId: e.productId, available: e.available });
   if (e instanceof GstValidationError) throw new DataError(e.message, 'GST_INVALID');
-  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError || e instanceof ReturnError) throw new DataError(e.message, e.code);
+  if (e instanceof RiderError || e instanceof ComplianceError || e instanceof ExtrasError || e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError || e instanceof OrderError || e instanceof ReturnError || e instanceof RewardError) throw new DataError(e.message, e.code);
   if (e instanceof TokenError) throw new DataError(e.code === 'EXPIRED' ? 'This QR code has expired' : 'This QR code is not genuine', `QR_${e.code}`);
   throw e;
 }
@@ -911,6 +941,7 @@ export class DemoDataClient implements DataClient {
     if (!p) throw new DataError('Product not found');
     const id = inventoryDocId(i.storeId, i.productId);
     const rec = this.st.inv[id];
+    const before = (this.st.batches[id] ?? []).reduce((a, b) => a + b.qty, 0);
     try {
       const plan = planInward(
         { productId: i.productId, batchNumber: i.batchNumber, mfgMs: parseIstDate(i.mfgDate, false), expiryMs: parseIstDate(i.expiryDate, true), qty: i.qty, purchasePrice: i.purchasePrice, mrp: i.mrp, reference: i.reference },
@@ -921,6 +952,7 @@ export class DemoDataClient implements DataClient {
       else Object.assign(list.find((b) => b.batchId === plan.batch.batchId)!, plan.batch);
       if (!rec) this.st.inv[id] = { storeId: i.storeId, productId: i.productId, sellingPrice: 0, mrp: plan.mrp, reorderThreshold: 5, aisleBinCode: '', isListed: false };
       this.ledger(i.storeId, i.productId, plan.ledger, 'PURCHASE', i.reference, null, u.uid);
+      if (before <= 0 && plan.inventory.onHand > 0) this.backInStock(i.storeId, i.productId);
       this.save();
       const price = rec?.sellingPrice ?? 0;
       return { onHand: plan.inventory.onHand, warning: price > plan.mrp ? `Shelf price is above this batch's MRP — lower it before selling.` : !rec ? 'Set a selling price before this item can be sold.' : null };
@@ -1234,7 +1266,9 @@ export class DemoDataClient implements DataClient {
     return { storeId: store.storeId, mrpTotal: pr.itemsTotal + pr.saleSavings, itemsTotal: pr.itemsTotal, saleSavings: pr.saleSavings, deliveryFee: pr.charges.reduce((a, c) => a + c.amount, 0), deliveryFeeBefore: pr.deliveryFeeBefore, couponCode: pr.couponCode, couponDiscount: pr.couponDiscount, freeDelivery: pr.freeDelivery, couponError, tip: pr.tip, roundOff: t.roundOff, grandTotal: t.grandTotal, payable: pr.payable, sale };
   }
   async placeOrder(i: PlaceOrderInput) {
-    const u = this.customer();
+    return this.placeOrderAs(this.customer(), i);
+  }
+  private async placeOrderAs(u: AppUser, i: PlaceOrderInput) {
     const prof = this.profile(u.uid);
     let slot: { startMs: number; endMs: number } | null = null;
     try {
@@ -1454,6 +1488,7 @@ export class DemoDataClient implements DataClient {
         }
       }
       if (o.payment.method === 'COD') o.payment.status = 'PAID';
+      this.rewardDelivered(o);
     }
     if (isDispatch(to) && !o.invoiceId) {
       const nowMs = Date.now();
@@ -1578,6 +1613,12 @@ export class DemoDataClient implements DataClient {
       this.st.creditNotes.unshift({ creditNoteId: this.id('cn-'), creditNoteNo, invoiceId: o.invoiceId, invoiceNo: o.invoiceNo, orderId: o.orderId, storeId: o.storeId, issuedMs: nowMs, grandTotal: refund, buyer: { ...o.buyer }, computation, returnId: r.returnId, vendorId: store.vendorId, customerUid: o.customerUid });
       this.walletPost(o.customerUid, 'REFUND', refund, o.orderId, `Refund for returned items (${creditNoteNo})`);
       o.refundedAmount = (o.refundedAmount ?? 0) + refund;
+      const cp = this.profile(o.customerUid);
+      const back = pointsClawback(refund, cp.points ?? 0);
+      if (back > 0) {
+        cp.points = (cp.points ?? 0) - back;
+        this.st.rewards!.unshift({ id: this.id('rw-'), uid: o.customerUid, kind: 'CLAWBACK', points: -back, amount: 0, refId: o.orderId, note: `Points taken back for returned items (${creditNoteNo})`, atMs: nowMs });
+      }
       Object.assign(r, { status: 'APPROVED', refund, decidedMs: nowMs, decidedBy: u.uid, decisionNote: note, restocked: restock.map((i) => i.productId), creditNoteNo });
     }
     this.notify({ audience: 'USER', uid: r.customerUid }, customerReturnNotif({ orderId: r.orderId, approved: (r.status as ReturnStatus) === 'APPROVED', refund: r.refund, note: r.decisionNote }));
@@ -1591,6 +1632,223 @@ export class DemoDataClient implements DataClient {
     return this.st.creditNotes
       .filter((x) => x.vendorId === v && x.issuedMs >= opts.fromMs && x.issuedMs <= opts.toMs && (!opts.storeId || x.storeId === opts.storeId) && (u.role !== 'staff' || u.storeIds?.includes(x.storeId)))
       .map(({ vendorId: _v, customerUid: _c, ...c }) => c);
+  }
+
+  /* -------------------------------------------------- stage 3 · rewards, wishlist, alerts, repeat orders */
+  private userByUid(uid: string): AppUser | null {
+    return Object.values(this.st.users).find((x) => x.uid === uid) ?? null;
+  }
+  private codeOwner(code: string): string | null {
+    const c = normaliseReferralCode(code);
+    for (const x of Object.values(this.st.users)) if (referralCodeFor(x.uid) === c) return x.uid;
+    for (const uid of Object.keys(this.st.profiles)) if (referralCodeFor(uid) === c) return uid;
+    return null;
+  }
+  private rewardDelivered(o: OrderRec) {
+    const rewards = this.st.rewards!;
+    const p = this.profile(o.customerUid);
+    if (!rewards.some((r) => r.kind === 'EARN' && r.refId === o.orderId)) {
+      const pts = pointsFor(goodsValue(o.computation.totals.grandTotal, o.charges));
+      if (pts > 0) {
+        p.points = (p.points ?? 0) + pts;
+        rewards.unshift({ id: this.id('rw-'), uid: o.customerUid, kind: 'EARN', points: pts, amount: 0, refId: o.orderId, note: `Order #${o.orderId.slice(-6).toUpperCase()}`, atMs: Date.now() });
+        this.notify({ audience: 'USER', uid: o.customerUid }, rewardTexts.points(pts, o.orderId));
+      }
+    }
+    if (p.referredBy && p.referralStatus === 'PENDING') {
+      const ref = this.profile(p.referredBy);
+      p.referralStatus = 'DONE';
+      ref.referralCount = (ref.referralCount ?? 0) + 1;
+      this.walletPost(o.customerUid, 'REWARD', REFERRAL.refereeBonus, o.orderId, 'Referral reward — welcome!');
+      this.walletPost(p.referredBy, 'REWARD', REFERRAL.bonus, o.orderId, 'Referral reward — your friend got their first order');
+      rewards.unshift({ id: this.id('rw-'), uid: o.customerUid, kind: 'REFERRAL', points: 0, amount: REFERRAL.refereeBonus, refId: o.orderId, note: 'Joined with a friend\'s code', atMs: Date.now() });
+      rewards.unshift({ id: this.id('rw-'), uid: p.referredBy, kind: 'REFERRAL', points: 0, amount: REFERRAL.bonus, refId: o.orderId, note: 'A friend joined with your code', atMs: Date.now() });
+      this.notify({ audience: 'USER', uid: o.customerUid }, rewardTexts.referral(REFERRAL.refereeBonus));
+      this.notify({ audience: 'USER', uid: p.referredBy }, rewardTexts.referral(REFERRAL.bonus));
+    }
+  }
+  private backInStock(storeId: string, productId: string) {
+    const list = this.st.stockAlerts!;
+    const name = this.st.products[productId]?.name ?? 'An item you wanted';
+    for (const a of list.filter((x) => x.storeId === storeId && x.productId === productId)) this.notify({ audience: 'USER', uid: a.uid }, rewardTexts.backInStock(name, productId));
+    this.st.stockAlerts = list.filter((x) => !(x.storeId === storeId && x.productId === productId));
+  }
+  private summary(uid: string): RewardsSummary {
+    const p = this.profile(uid);
+    const ordersBefore = this.st.orders.filter((o) => o.customerUid === uid && o.status !== 'CANCELLED' && o.status !== 'REJECTED').length;
+    return {
+      points: p.points ?? 0,
+      pointValue: LOYALTY.pointValue,
+      minRedeem: LOYALTY.minRedeem,
+      referralCode: referralCodeFor(uid),
+      referredByCode: p.referredBy ? referralCodeFor(p.referredBy) : null,
+      referralPending: p.referralStatus === 'PENDING',
+      referralsDone: p.referralCount ?? 0,
+      referralBonus: REFERRAL.bonus,
+      canApplyCode: !p.referredBy && ordersBefore === 0,
+      history: this.st.rewards!.filter((r) => r.uid === uid).slice(0, 50).map(({ uid: _u, ...r }) => r),
+    };
+  }
+  async myRewards() {
+    return this.summary(this.customer().uid);
+  }
+  async redeemPoints(points: number) {
+    const u = this.customer();
+    const p = this.profile(u.uid);
+    try {
+      const r = planRedeem(points, p.points ?? 0);
+      p.points = (p.points ?? 0) - r.points;
+      this.walletPost(u.uid, 'REWARD', r.amount, null, `${r.points} points redeemed`);
+      this.st.rewards!.unshift({ id: this.id('rw-'), uid: u.uid, kind: 'REDEEM', points: -r.points, amount: r.amount, refId: null, note: 'Added to wallet', atMs: Date.now() });
+      this.audit(u, 'rewards.redeem', 'users', u.uid, null, { points: r.points });
+      this.save();
+      return { points: p.points, walletBalance: p.walletBalance };
+    } catch (e) {
+      wrap(e);
+    }
+  }
+  async applyReferral(code: string) {
+    const u = this.customer();
+    const p = this.profile(u.uid);
+    const owner = this.codeOwner(code);
+    try {
+      checkReferral({ code, ownerUid: owner, uid: u.uid, referredBy: p.referredBy ?? null, ordersBefore: this.st.orders.filter((o) => o.customerUid === u.uid && o.status !== 'CANCELLED' && o.status !== 'REJECTED').length, referrerCount: owner ? this.profile(owner).referralCount ?? 0 : 0 });
+    } catch (e) {
+      wrap(e);
+    }
+    p.referredBy = owner;
+    p.referralStatus = 'PENDING';
+    this.audit(u, 'rewards.referral', 'users', u.uid, null, { code: normaliseReferralCode(code) });
+    this.save();
+    return this.summary(u.uid);
+  }
+  async listWishlist() {
+    return [...(this.st.wishlist![this.customer().uid] ?? [])];
+  }
+  async setWishlist(productId: string, on: boolean) {
+    const u = this.customer();
+    if (!this.st.products[productId]) throw new DataError('Product not found');
+    const list = (this.st.wishlist![u.uid] ?? []).filter((x) => x !== productId);
+    if (on) {
+      if (list.length >= 200) throw new DataError('Your wishlist is full (200 items)');
+      list.unshift(productId);
+    }
+    this.st.wishlist![u.uid] = list;
+    this.save();
+  }
+  async listStockAlerts(storeId: string) {
+    const u = this.customer();
+    return this.st.stockAlerts!.filter((a) => a.uid === u.uid && a.storeId === storeId).map((a) => a.productId);
+  }
+  async setStockAlert(storeId: string, productId: string, on: boolean) {
+    const u = this.customer();
+    if (!this.st.products[productId]) throw new DataError('Product not found');
+    const list = this.st.stockAlerts!.filter((a) => !(a.uid === u.uid && a.storeId === storeId && a.productId === productId));
+    if (on) {
+      if (list.filter((a) => a.uid === u.uid).length >= 50) throw new DataError('You can watch up to 50 items');
+      list.push({ uid: u.uid, storeId, productId });
+    }
+    this.st.stockAlerts = list;
+    this.save();
+  }
+  private repeatRow(r: RepeatRec): RepeatOrderRow {
+    const p = this.profile(r.uid);
+    return {
+      repeatId: r.repeatId,
+      storeId: r.storeId,
+      addressId: r.addressId,
+      addressLabel: p.addresses.find((a) => a.id === r.addressId)?.label ?? null,
+      items: r.items.map((i) => ({ ...i, name: this.st.products[i.productId]?.name ?? i.productId })),
+      every: r.every,
+      hourIst: r.hourIst,
+      payment: r.payment,
+      active: r.active,
+      nextRunMs: r.nextRunMs,
+      lastRunMs: r.lastRunMs,
+      lastOrderId: r.lastOrderId,
+      lastError: r.lastError,
+    };
+  }
+  /** Places every repeat order that is due (the demo has no scheduler, so this runs when lists load). */
+  private async runDueRepeats() {
+    const now = Date.now();
+    for (const r of this.st.repeats!.filter((x) => x.active && x.nextRunMs <= now)) await this.runRepeat(r, now);
+  }
+  private async runRepeat(r: RepeatRec, nowMs: number): Promise<string | null> {
+    const u = this.userByUid(r.uid);
+    const scheduled = r.nextRunMs;
+    r.lastRunMs = nowMs;
+    r.nextRunMs = advanceRepeat(Math.min(scheduled, nowMs), r.every, nowMs);
+    if (!u) {
+      r.lastError = 'Account not found';
+      this.save();
+      return null;
+    }
+    try {
+      const hours = this.hoursOf(r.storeId);
+      const slot = hours && !storeOpenAt(hours, nowMs) ? deliverySlots(hours, nowMs)[0] ?? null : null;
+      const res = await this.placeOrderAs(u, { addressId: r.addressId, storeId: r.storeId, items: r.items, paymentMethod: r.payment, slot: slot ? { startMs: slot.startMs, endMs: slot.endMs } : null });
+      r.lastOrderId = res.orderId;
+      r.lastError = null;
+      this.notify({ audience: 'USER', uid: r.uid }, rewardTexts.repeatPlaced(res.orderId));
+      this.save();
+      return res.orderId;
+    } catch (e) {
+      r.lastError = e instanceof Error ? e.message : String(e);
+      this.notify({ audience: 'USER', uid: r.uid }, rewardTexts.repeatFailed(r.lastError));
+      this.save();
+      throw e;
+    }
+  }
+  async listRepeatOrders() {
+    const u = this.customer();
+    try {
+      await this.runDueRepeats();
+    } catch {
+      /* failures are recorded on the repeat order */
+    }
+    return this.st.repeats!.filter((r) => r.uid === u.uid).map((r) => this.repeatRow(r));
+  }
+  async saveRepeatOrder(i: RepeatOrderInput) {
+    const u = this.customer();
+    const p = this.profile(u.uid);
+    try {
+      validateRepeat({ items: i.items, every: i.every, hourIst: i.hourIst, payment: i.payment });
+    } catch (e) {
+      wrap(e);
+    }
+    if (!p.addresses.some((a) => a.id === i.addressId)) throw new DataError('Choose a delivery address');
+    for (const it of i.items) if (!this.st.products[it.productId]) throw new DataError('Product not found');
+    const existing = i.repeatId ? this.st.repeats!.find((r) => r.repeatId === i.repeatId && r.uid === u.uid) : undefined;
+    if (i.repeatId && !existing) throw new DataError('Repeat order not found');
+    if (!existing && this.st.repeats!.filter((r) => r.uid === u.uid).length >= 10) throw new DataError('You can have up to 10 repeat orders');
+    const rec: RepeatRec = { repeatId: existing?.repeatId ?? this.id('rp-'), uid: u.uid, storeId: i.storeId, addressId: i.addressId, items: i.items.map((x) => ({ productId: x.productId, qty: x.qty })), every: i.every, hourIst: i.hourIst, payment: i.payment, active: existing?.active ?? true, nextRunMs: nextRepeatRun(Date.now(), i.every, i.hourIst), lastRunMs: existing?.lastRunMs ?? null, lastOrderId: existing?.lastOrderId ?? null, lastError: null };
+    if (existing) Object.assign(existing, rec);
+    else this.st.repeats!.unshift(rec);
+    this.save();
+    return this.repeatRow(existing ?? rec);
+  }
+  private myRepeat(repeatId: string) {
+    const u = this.customer();
+    const r = this.st.repeats!.find((x) => x.repeatId === repeatId && x.uid === u.uid);
+    if (!r) throw new DataError('Repeat order not found');
+    return r;
+  }
+  async setRepeatActive(repeatId: string, active: boolean) {
+    const r = this.myRepeat(repeatId);
+    r.active = active;
+    if (active) r.nextRunMs = nextRepeatRun(Date.now(), r.every, r.hourIst);
+    this.save();
+  }
+  async deleteRepeatOrder(repeatId: string) {
+    const r = this.myRepeat(repeatId);
+    this.st.repeats = this.st.repeats!.filter((x) => x !== r);
+    this.save();
+  }
+  async runRepeatNow(repeatId: string) {
+    const r = this.myRepeat(repeatId);
+    const orderId = await this.runRepeat(r, Date.now());
+    return { orderId: orderId! };
   }
 
   /* -------------------------------------------------- Phase 4 · helpers */

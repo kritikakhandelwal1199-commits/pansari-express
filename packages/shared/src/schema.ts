@@ -65,6 +65,10 @@ export const COL = {
   returns: 'returns',
   /** credit_notes/{id} — GST credit notes for approved returns. Server-written. */
   creditNotes: 'credit_notes',
+  referralCodes: 'referral_codes',
+  rewards: 'rewards',
+  stockAlerts: 'stock_alerts',
+  repeatOrders: 'repeat_orders',
   auditLogs: 'audit_logs',
   platformConfig: 'platform_config',
 } as const;

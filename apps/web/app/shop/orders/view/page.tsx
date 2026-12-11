@@ -7,6 +7,7 @@ import { Check, FileText, KeyRound, Loader2, MapPin, PartyPopper, XCircle } from
 import { customerCanCancel, ONLINE_FLOW, slotText } from '@pansari/shared';
 import { RatingCard } from '@/components/engage';
 import { ReturnSection } from '@/components/returns';
+import { RepeatThisOrder } from '@/components/loyalty';
 import { ErrorNote, useToast } from '@/components/common';
 import { useShop } from '@/components/shop';
 import { PodPhoto, RiderTracker } from '@/components/phase4';
@@ -180,6 +181,7 @@ function OrderView() {
       </Card>
 
       <RatingCard order={o} onDone={order.reload} />
+      <RepeatThisOrder order={o} />
       {featureOn('returns') ? <ReturnSection order={o} onDone={() => { order.reload(); shop.reloadProfile(); }} /> : null}
 
       {o.deliveryAddress ? (

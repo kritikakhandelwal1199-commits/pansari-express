@@ -11,6 +11,7 @@ import { RatingBox } from '@/lib/engage';
 import { slotText } from '@pansari/shared';
 import { BRAND, featureOn } from '@pansari/shared';
 import { ReturnBox } from '@/components/returns';
+import { RepeatThisOrder } from '@/components/loyalty';
 
 export default function OrderScreen() {
   const { id, new: isNew } = useLocalSearchParams<{ id: string; new?: string }>();
@@ -145,6 +146,7 @@ export default function OrderScreen() {
       </Card>
       <RatingBox order={o} onDone={order.reload} />
       {featureOn('returns') ? <ReturnBox order={o} onDone={order.reload} /> : null}
+      <RepeatThisOrder order={o} />
     </ScrollView>
   );
 }

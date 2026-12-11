@@ -1,8 +1,9 @@
 /** Customer shop state on the phone: address → serving store → catalogue → cart. */
 import * as React from 'react';
-import { deliveryFee, MIN_ORDER_VALUE, roundHalfUp } from '@pansari/shared';
+import { Alert } from 'react-native';
+import { deliveryFee, featureOn, MIN_ORDER_VALUE, roundHalfUp } from '@pansari/shared';
 import type { Address, CustomerProfile, DeliveryCheck, InventoryRow, ShopPromos } from '@pansari/client';
-import { useData, useResource } from './data';
+import { errMsg, useData, useResource } from './data';
 
 interface Cart { storeId: string; items: Record<string, number> }
 
@@ -29,6 +30,10 @@ export interface ShopState {
   roundOff: number;
   minOrderShort: number;
   promos: ShopPromos | null;
+  wish: Set<string>;
+  toggleWish: (productId: string) => void;
+  alerts: Set<string>;
+  toggleAlert: (productId: string) => void;
 }
 
 const Ctx = React.createContext<ShopState | null>(null);
@@ -55,6 +60,28 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const storeId = check.data?.storeId ?? 'S1';
   const catalog = useResource(() => client.shopCatalog(storeId), [client, storeId]);
   const promos = useResource(() => client.shopPromos(storeId), [client, storeId]);
+  const wishRes = useResource(() => (isCustomer && featureOn('wishlist') ? client.listWishlist() : Promise.resolve([] as string[])), [client, user?.uid, isCustomer]);
+  const alertRes = useResource(() => (isCustomer ? client.listStockAlerts(storeId) : Promise.resolve([] as string[])), [client, user?.uid, isCustomer, storeId]);
+  const [wish, setWish] = React.useState<Set<string>>(new Set());
+  const [alerts, setAlerts] = React.useState<Set<string>>(new Set());
+  React.useEffect(() => setWish(new Set(wishRes.data ?? [])), [wishRes.data]);
+  React.useEffect(() => setAlerts(new Set(alertRes.data ?? [])), [alertRes.data]);
+  const flip = (set: Set<string>, id: string, on: boolean) => {
+    const n = new Set(set);
+    if (on) n.add(id);
+    else n.delete(id);
+    return n;
+  };
+  const toggle = (which: 'wish' | 'alert', productId: string) => {
+    if (!isCustomer) return Alert.alert('Sign in first', which === 'wish' ? 'Sign in to save items.' : 'Sign in and we will tell you when it is back.');
+    const set = which === 'wish' ? setWish : setAlerts;
+    const on = !(which === 'wish' ? wish : alerts).has(productId);
+    set((x) => flip(x, productId, on));
+    (which === 'wish' ? client.setWishlist(productId, on) : client.setStockAlert(storeId, productId, on)).catch((e) => {
+      set((x) => flip(x, productId, !on));
+      Alert.alert('Could not save', errMsg(e));
+    });
+  };
 
   const save = (c: Cart) => {
     storage.setItem('px-cart', JSON.stringify(c));
@@ -101,6 +128,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     roundOff: roundHalfUp((itemsTotal + fee) / 100) * 100 - (itemsTotal + fee),
     minOrderShort: itemsTotal > 0 && itemsTotal < MIN_ORDER_VALUE ? MIN_ORDER_VALUE - itemsTotal : 0,
     promos: promos.data,
+    wish,
+    toggleWish: (id) => toggle('wish', id),
+    alerts,
+    toggleAlert: (id) => toggle('alert', id),
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -7,7 +7,7 @@
  * Two independent sessions exist side by side: the staff session (seller portal + POS)
  * and the walk-in guest session (store QR storefront).
  */
-import type { ReturnItemInput, ReturnLine, ReturnStatus, Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
+import type { RepeatEvery, RepeatPayment, ReturnItemInput, ReturnLine, ReturnStatus, Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
 
 export interface AppUser {
   uid: string;
@@ -450,7 +450,7 @@ export interface CreditNoteRow {
 
 export interface WalletTxn {
   id: string;
-  kind: 'TOPUP' | 'ORDER_DEBIT' | 'REFUND' | 'ADJUSTMENT';
+  kind: 'TOPUP' | 'ORDER_DEBIT' | 'REFUND' | 'ADJUSTMENT' | 'REWARD';
   amount: number;
   balanceAfter: number;
   refId: string | null;
@@ -835,10 +835,79 @@ export interface DataClient {
   /** Shop owner / staff: credit notes issued in a period (for GSTR-1). */
   listCreditNotes(opts: { fromMs: number; toMs: number; storeId?: string }): Promise<CreditNoteRow[]>;
 
+  /* stage 3: loyalty, referral, wishlist, back-in-stock, repeat orders (customer) */
+  myRewards(): Promise<RewardsSummary>;
+  /** Points → wallet money (1 point = ₹1, at least 50). */
+  redeemPoints(points: number): Promise<{ points: number; walletBalance: number }>;
+  applyReferral(code: string): Promise<RewardsSummary>;
+  /** Product ids on the wishlist, newest first. */
+  listWishlist(): Promise<string[]>;
+  setWishlist(productId: string, on: boolean): Promise<void>;
+  /** "Tell me when it is back" — product ids at a store. */
+  listStockAlerts(storeId: string): Promise<string[]>;
+  setStockAlert(storeId: string, productId: string, on: boolean): Promise<void>;
+  listRepeatOrders(): Promise<RepeatOrderRow[]>;
+  saveRepeatOrder(input: RepeatOrderInput): Promise<RepeatOrderRow>;
+  setRepeatActive(repeatId: string, active: boolean): Promise<void>;
+  deleteRepeatOrder(repeatId: string): Promise<void>;
+  /** Places the repeat order now (same checks as a normal order); the schedule moves on. */
+  runRepeatNow(repeatId: string): Promise<{ orderId: string }>;
+
   /* support (all roles) */
   createSupportTicket(input: TicketInput): Promise<{ ticketId: string }>;
   listSupportTickets(): Promise<TicketRow[]>;
   setTicketStatus?(ticketId: string, status: TicketRow['status']): Promise<void>;
+}
+
+/* ---------------- stage 3: rewards, wishlist, alerts, repeat orders ---------------- */
+export interface RewardEntry {
+  id: string;
+  kind: 'EARN' | 'REDEEM' | 'CLAWBACK' | 'REFERRAL';
+  /** Points (+/−); 0 for a referral cash reward. */
+  points: number;
+  /** Wallet paise credited (redeem, referral). */
+  amount: number;
+  refId: string | null;
+  note: string;
+  atMs: number;
+}
+export interface RewardsSummary {
+  points: number;
+  /** Wallet paise one point is worth. */
+  pointValue: number;
+  minRedeem: number;
+  referralCode: string;
+  /** Code this customer joined with, if any. */
+  referredByCode: string | null;
+  /** True while the referral reward waits for the first delivered order. */
+  referralPending: boolean;
+  /** Friends who joined with this customer's code and got their first order. */
+  referralsDone: number;
+  /** Referral reward each side gets (paise). */
+  referralBonus: number;
+  /** Can still type a referral code (no orders yet, none applied). */
+  canApplyCode: boolean;
+  history: RewardEntry[];
+}
+export interface RepeatOrderInput {
+  repeatId?: string;
+  addressId: string;
+  storeId: string;
+  items: { productId: string; qty: number }[];
+  every: RepeatEvery;
+  /** Hour of the day (IST, 6–21) the order is placed. */
+  hourIst: number;
+  payment: RepeatPayment;
+}
+export interface RepeatOrderRow extends Required<Omit<RepeatOrderInput, 'items'>> {
+  repeatId: string;
+  items: { productId: string; name: string; qty: number }[];
+  addressLabel: string | null;
+  active: boolean;
+  nextRunMs: number;
+  lastRunMs: number | null;
+  lastOrderId: string | null;
+  lastError: string | null;
 }
 
 export class DataError extends Error {

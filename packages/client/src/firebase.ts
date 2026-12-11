@@ -25,6 +25,7 @@ import {
 import {
   collection,
   connectFirestoreEmulator,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -44,7 +45,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions }
 import { connectStorageEmulator, getDownloadURL, getStorage, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
 import { deliveredAtMs, type ReturnStatus, bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
-import type { ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
+import type { RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
 import { DataError } from './types';
 
 export interface FirebaseClientConfig {
@@ -1095,6 +1096,75 @@ export class FirebaseDataClient implements DataClient {
       const x = d.data();
       return { creditNoteId: d.id, creditNoteNo: x.creditNoteNo, invoiceId: x.invoiceId ?? null, invoiceNo: x.invoiceNo ?? null, orderId: x.orderId, storeId: x.storeId, issuedMs: (x.issuedAt as Timestamp).toMillis(), grandTotal: Number(x.grandTotal), buyer: x.buyer, computation: JSON.parse(String(x.computationJson)) as InvoiceComputation, returnId: x.returnId };
     });
+  }
+
+  /* ---------------------------------------------- stage 3 · rewards, wishlist, alerts, repeat orders */
+  async myRewards() {
+    return this.call<Record<string, never>, RewardsSummary>(this.staff, 'myRewards')({});
+  }
+  async redeemPoints(points: number) {
+    return this.call<{ points: number }, { points: number; walletBalance: number }>(this.staff, 'redeemPoints')({ points });
+  }
+  async applyReferral(code: string) {
+    return this.call<{ code: string }, RewardsSummary>(this.staff, 'applyReferral')({ code });
+  }
+  async listWishlist() {
+    const u = this.user();
+    const snap = await getDocs(query(collection(this.staff.db, COL.users, u.uid, 'wishlist'), orderBy('addedAt', 'desc'), limit(200)));
+    return snap.docs.map((d) => d.id);
+  }
+  async setWishlist(productId: string, on: boolean) {
+    const u = this.user();
+    const ref = doc(this.staff.db, COL.users, u.uid, 'wishlist', productId);
+    if (on) await setDoc(ref, { productId, addedAt: serverTimestamp() });
+    else await deleteDoc(ref);
+  }
+  async listStockAlerts(storeId: string) {
+    const u = this.user();
+    const snap = await getDocs(query(collection(this.staff.db, COL.stockAlerts), where('uid', '==', u.uid), where('storeId', '==', storeId), limit(50)));
+    return snap.docs.map((d) => String(d.get('productId')));
+  }
+  async setStockAlert(storeId: string, productId: string, on: boolean) {
+    const u = this.user();
+    const ref = doc(this.staff.db, COL.stockAlerts, `${u.uid}_${storeId}_${productId}`);
+    if (on) await setDoc(ref, { uid: u.uid, storeId, productId, createdAt: serverTimestamp() });
+    else await deleteDoc(ref);
+  }
+  private repeatFrom(id: string, d: DocumentData): RepeatOrderRow {
+    return {
+      repeatId: id,
+      storeId: String(d.storeId),
+      addressId: String(d.addressId),
+      addressLabel: (d.addressLabel as string | null) ?? null,
+      items: ((d.items as { productId: string; name?: string; qty: number }[]) ?? []).map((i) => ({ productId: i.productId, name: i.name ?? i.productId, qty: i.qty })),
+      every: d.every,
+      hourIst: Number(d.hourIst),
+      payment: d.payment,
+      active: d.active === true,
+      nextRunMs: Number(d.nextRunMs),
+      lastRunMs: (d.lastRunMs as number | null) ?? null,
+      lastOrderId: (d.lastOrderId as string | null) ?? null,
+      lastError: (d.lastError as string | null) ?? null,
+    };
+  }
+  async listRepeatOrders() {
+    const u = this.user();
+    const snap = await getDocs(query(collection(this.staff.db, COL.repeatOrders), where('uid', '==', u.uid), limit(20)));
+    return snap.docs.map((d) => this.repeatFrom(d.id, d.data())).sort((a, b) => a.nextRunMs - b.nextRunMs);
+  }
+  async saveRepeatOrder(input: RepeatOrderInput) {
+    const out = await this.call<RepeatOrderInput, { repeatId: string }>(this.staff, 'saveRepeatOrder')(input);
+    const s = await getDoc(doc(this.staff.db, COL.repeatOrders, out.repeatId));
+    return this.repeatFrom(s.id, s.data() ?? {});
+  }
+  async setRepeatActive(repeatId: string, active: boolean) {
+    await this.call<{ repeatId: string; active: boolean }, { ok: true }>(this.staff, 'setRepeatActive')({ repeatId, active });
+  }
+  async deleteRepeatOrder(repeatId: string) {
+    await this.call<{ repeatId: string; remove: true }, { ok: true }>(this.staff, 'setRepeatActive')({ repeatId, remove: true });
+  }
+  async runRepeatNow(repeatId: string) {
+    return this.call<{ repeatId: string }, { orderId: string }>(this.staff, 'runRepeatNow')({ repeatId });
   }
 
   /* ---------------------------------------------- Phase 6 · notifications */

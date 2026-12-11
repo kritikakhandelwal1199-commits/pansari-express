@@ -6,7 +6,7 @@ import { Bike, Clock, Flower2, History, Gem, Heart, Home as HomeIcon, Nut, Searc
 import { buyAgainList, CATEGORY_LABELS, couponTerms, hoursLabel, pushRecentSearch, searchItems, storeOpenAt } from '@pansari/shared';
 import { useSearchParams } from 'next/navigation';
 import { BannerCarousel, DailyPopup, PriceTag, unitPrice } from '@/components/engage';
-import { QtyButton, useShop } from '@/components/shop';
+import { QtyButton, useShop, WishHeart } from '@/components/shop';
 import { Input, Skeleton } from '@/components/ui';
 import { useData, useResource } from '@/lib/data/provider';
 import { productArtUrl, type InventoryRow } from '@/lib/data/types';
@@ -35,6 +35,7 @@ function ProductCard({ r }: { r: InventoryRow }) {
         )}
         <span className="absolute bottom-1.5 left-1.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[11px] font-bold text-[#23140b]">{r.product.netQuantity}</span>
         {off >= 5 ? <span className={cn('absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold text-white', r.salePercent ? 'bg-leaf' : 'bg-[#2f6fd6]')}>{off}% OFF</span> : null}
+        <WishHeart productId={r.productId} className="absolute right-1.5 top-1.5" />
         {r.saleName ? <span className="absolute left-1.5 top-7 max-w-[80%] truncate rounded-md bg-haldi px-1.5 py-0.5 text-[10px] font-bold text-[#3a1d05]">{r.saleName}</span> : null}
       </div>
       <div className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-muted">
@@ -123,7 +124,7 @@ function ShopInner() {
       localStorage.setItem(RECENT_KEY, JSON.stringify(next));
     } catch {}
   };
-  const inCat = shop.catalog.filter((r) => !cat || r.product.category === cat);
+  const inCat = shop.catalog.filter((r) => (cat === 'saved' ? shop.wish.has(r.productId) : !cat || r.product.category === cat));
   const list = searchItems(inCat, q, (r) => ({ name: r.product.name, nameHi: r.product.nameHi, brand: r.product.brand, categoryLabel: CATEGORY_LABELS[r.product.category as keyof typeof CATEGORY_LABELS] ?? null }));
   const suggestions = q.trim() ? searchItems(shop.catalog, q, (r) => ({ name: r.product.name, nameHi: r.product.nameHi, brand: r.product.brand })).slice(0, 5) : [];
   const cats = Object.entries(CATEGORY_LABELS).filter(([k]) => shop.catalog.some((r) => r.product.category === k));
@@ -238,7 +239,7 @@ function ShopInner() {
           ) : null}
         </div>
         <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          {[['', 'All'], ...cats].map(([k, v]) => (
+          {[['', 'All'], ...(shop.wish.size ? [['saved', `♥ Saved (${shop.wish.size})`]] : []), ...cats].map(([k, v]) => (
             <button key={k} onClick={() => setCat(k!)} className={cn('h-9 shrink-0 rounded-full border px-3.5 text-[13px] font-semibold', cat === k ? 'border-kum bg-kum text-kum-ink' : 'border-line bg-surface')}>
               {v}
             </button>

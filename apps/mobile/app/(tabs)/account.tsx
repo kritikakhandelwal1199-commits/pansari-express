@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Button, Card, ErrorText, rs } from '@/components/ui';
 import { errMsg, useData, useResource } from '@/lib/data';
 import { useShop } from '@/lib/shop';
+import { RepeatOrdersBox, RewardsBox } from '@/components/loyalty';
 import { landing, ROLE_LABEL } from '@/lib/roles';
 import { BRAND } from '@pansari/shared';
 
@@ -86,6 +87,8 @@ export default function Account() {
           <Text className="text-xs text-muted">Pay at the counter by cash or UPI; the shop records it here.</Text>
         </Card>
       ) : null}
+      <RewardsBox />
+      <RepeatOrdersBox />
       <Card className="gap-2">
         <Text className="text-[16px] font-bold text-ink">Addresses</Text>
         {shop.profile?.addresses.map((a) => (

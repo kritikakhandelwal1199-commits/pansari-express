@@ -455,6 +455,34 @@ service cloud.firestore {
         || (resource.data.audience == 'VENDOR' && isCustomer());
       allow write: if false;
     }
+    // Stage 3 — wishlist + back-in-stock alerts are the customer's own; points, referrals, repeat orders are server-written.
+    match /users/{uid}/wishlist/{productId} {
+      allow read, delete: if isCustomer() && !isAnon() && request.auth.uid == uid;
+      allow create: if isCustomer() && !isAnon() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['productId', 'addedAt'])
+        && request.resource.data.productId == productId
+        && isServerNow(request.resource.data.addedAt);
+    }
+    match /stock_alerts/{alertId} {
+      allow read, delete: if isCustomer() && !isAnon() && resource.data.uid == request.auth.uid;
+      allow create: if isCustomer() && !isAnon()
+        && request.resource.data.keys().hasOnly(['uid', 'storeId', 'productId', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.storeId is string && request.resource.data.productId is string
+        && alertId == request.auth.uid + '_' + request.resource.data.storeId + '_' + request.resource.data.productId
+        && isServerNow(request.resource.data.createdAt);
+    }
+    match /rewards/{rewardId} {
+      allow read: if (isCustomer() && !isAnon() && resource.data.uid == request.auth.uid) || isSuper();
+      allow write: if false;
+    }
+    match /repeat_orders/{repeatId} {
+      allow read: if (isCustomer() && !isAnon() && resource.data.uid == request.auth.uid) || isSuper();
+      allow write: if false;
+    }
+    match /referral_codes/{code} {
+      allow read, write: if false;
+    }
     match /users/{uid}/devices/{deviceId} {
       allow read: if signedIn() && !isAnon() && request.auth.uid == uid;
       allow write: if false;
