@@ -13,6 +13,7 @@
  */
 import type { OrderStatus } from '../schema.js';
 import type { Paise } from '../money.js';
+import { BRAND } from '../brand.js';
 
 export type NotifKind = 'ORDER' | 'OFFER' | 'RIDER' | 'STOCK' | 'SUPPORT' | 'KHATA' | 'KYC' | 'SYSTEM';
 export type NotifAudience = 'USER' | 'STORE' | 'ROLE' | 'VENDOR';
@@ -54,7 +55,7 @@ export function customerOrderNotif(status: OrderStatus, o: { orderId: string; st
       return { kind: 'ORDER', title: 'Delivered', body: `${n} was delivered. How was it? Tap to rate.`, link };
     case 'CANCELLED':
     case 'REJECTED':
-      return { kind: 'ORDER', title: status === 'REJECTED' ? 'Order not accepted' : 'Order cancelled', body: o.refunded ? `${n}: ${rs(o.refunded)} is back in your Pansari wallet.` : `${n} was cancelled.`, link };
+      return { kind: 'ORDER', title: status === 'REJECTED' ? 'Order not accepted' : 'Order cancelled', body: o.refunded ? `${n}: ${rs(o.refunded)} is back in your ${BRAND.walletName}.` : `${n} was cancelled.`, link };
     default:
       return null;
   }

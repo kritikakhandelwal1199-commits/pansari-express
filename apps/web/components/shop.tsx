@@ -15,6 +15,7 @@ import { Button, DialogContent, Dialog, Field, Input } from '@/components/ui';
 import { useData, useResource, useStaff } from '@/lib/data/provider';
 import type { Address, AppUser, CustomerProfile, DeliveryCheck, InventoryRow, ShopPromos } from '@/lib/data/types';
 import { cn, errMsg, rs } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 const CART_KEY = 'px-cart';
 const ADDR_KEY = 'px-addr';
@@ -212,7 +213,7 @@ function LocationDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Delivery location" description="We deliver from the nearest Pansari store.">
+      <DialogContent title="Delivery location" description={`We deliver from the nearest ${BRAND.shortName} store.`}>
         {shop.isCustomer ? (
           adding ? (
             <AddressForm

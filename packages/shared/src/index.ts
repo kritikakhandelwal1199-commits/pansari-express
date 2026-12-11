@@ -28,3 +28,4 @@ export * from './ops/notify.js';
 export * from './ops/session.js';
 export * from './orders/checkout.js';
 export * from './ops/search.js';
+export * from './brand.js';

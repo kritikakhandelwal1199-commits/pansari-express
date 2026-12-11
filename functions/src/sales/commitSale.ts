@@ -21,6 +21,7 @@ import { MockGstProvider } from '@pansari/adapters';
 import { db, writeAudit } from '../lib/admin.js';
 import { readKhataForSale, writeKhataCharge } from '../ops/khata.js';
 import { caller, id, inventoryFromDoc, invRef, isGuestOf, msToTs, operatesStore, productTaxFromDoc, readBatches, str, toHttps } from '../lib/model.js';
+import { BRAND } from '@pansari/shared';
 
 /** "mock" while payments are on API hold. */
 const PAYMENTS_MODE = defineString('PAYMENTS_MODE', { default: 'mock' });
@@ -290,7 +291,7 @@ export async function finaliseInvoice(
     buyer: { name: buyer.name, gstin: buyer.gstin, address: buyer.address },
     computation: comp,
     orderRef: orderId,
-    paymentMode: { CASH: 'Cash', UPI_QR: 'UPI', UPI_INTENT: 'UPI', CARD: 'Card', COD: 'Cash on delivery', WALLET: 'Pansari wallet', KHATA: 'Khata (credit)' }[method],
+    paymentMode: { CASH: 'Cash', UPI_QR: 'UPI', UPI_INTENT: 'UPI', CARD: 'Card', COD: 'Cash on delivery', WALLET: BRAND.walletName, KHATA: 'Khata (credit)' }[method],
     irn,
     ackNo,
     ackDate,

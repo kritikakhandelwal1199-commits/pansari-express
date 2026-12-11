@@ -8,12 +8,13 @@ import { CheckCircle2, Loader2, TriangleAlert } from 'lucide-react';
 import { useData, useStaff } from '@/lib/data/provider';
 import type { AppUser } from '@/lib/data/types';
 import { cn } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 /* ------------------------------------------------------------------ Brand */
 export function Brand({ className, sub }: { className?: string; sub?: string }) {
   return (
     <Link href="/" className={cn('group inline-flex flex-col leading-none', className)}>
-      <span className="font-brand text-[26px] text-kum">Pansari Express</span>
+      <span className="font-brand text-[26px] text-kum">{BRAND.name}</span>
       {sub ? <span className="mt-1 text-xs font-semibold text-muted">{sub}</span> : null}
     </Link>
   );

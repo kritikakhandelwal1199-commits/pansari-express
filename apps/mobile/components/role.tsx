@@ -11,13 +11,14 @@ import type { AppUser, StoreInfo } from '@pansari/client';
 import { Badge, Button, ErrorText } from '@/components/ui';
 import { errMsg, useData, useResource } from '@/lib/data';
 import { landing, ROLE_LABEL } from '@/lib/roles';
+import { BRAND } from '@pansari/shared';
 
 /* ------------------------------------------------------------------ access */
 
 /** Renders children only for the given roles; otherwise sends the user to sign in or their own app. */
 export function RoleGate({ roles, children }: { roles: AppUser['role'][]; children: React.ReactNode }) {
   const { user, ready } = useData();
-  if (!ready) return <View className="flex-1 items-center justify-center bg-bg"><ActivityIndicator color="#a3122b" /></View>;
+  if (!ready) return <View className="flex-1 items-center justify-center bg-bg"><ActivityIndicator color={BRAND.colors.primary} /></View>;
   if (!user || user.isAnonymous) return <Redirect href="/login" />;
   if (!roles.includes(user.role)) return <Redirect href={landing(user.role)} />;
   return <>{children}</>;
@@ -120,7 +121,7 @@ export function Picker({ label, value, options, onChange, placeholder = 'Choose'
                   <Text className="font-bold text-ink">{o.label}</Text>
                   {o.sub ? <Text className="text-xs text-muted">{o.sub}</Text> : null}
                 </View>
-                {o.value === value ? <Check color="#a3122b" size={18} /> : null}
+                {o.value === value ? <Check color={BRAND.colors.primary} size={18} /> : null}
               </Pressable>
             ))}
           </ScrollView>
@@ -190,7 +191,7 @@ export function Scanner({ open, onClose, onCode }: { open: boolean; onClose: () 
           />
         ) : (
           <View className="flex-1 items-center justify-center gap-4 p-6">
-            <Text className="text-center text-white">Pansari needs the camera to read barcodes.</Text>
+            <Text className="text-center text-white">{BRAND.shortName} needs the camera to read barcodes.</Text>
             <Button title="Allow camera" onPress={() => void ask()} />
           </View>
         )}
@@ -298,7 +299,7 @@ export function KycUploader({ required, onChanged }: { required: readonly KycDoc
 
 /** Shows a stored document image (data: URL or https URL). */
 export function DocImage({ uri }: { uri: string | null | undefined }) {
-  if (uri === undefined) return <ActivityIndicator color="#a3122b" />;
+  if (uri === undefined) return <ActivityIndicator color={BRAND.colors.primary} />;
   if (!uri) return <Text className="p-4 text-center text-sm text-muted">Preview not available for this file.</Text>;
   if (uri.startsWith('data:application/pdf')) return <Text className="p-4 text-center text-sm text-muted">PDF document — open it on the web portal to view.</Text>;
   return <Image source={{ uri }} resizeMode="contain" style={{ width: '100%', height: 320, borderRadius: 12 }} />;

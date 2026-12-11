@@ -5,6 +5,7 @@ import { Button, Card, ErrorText, rs } from '@/components/ui';
 import { errMsg, useData, useResource } from '@/lib/data';
 import { useShop } from '@/lib/shop';
 import { landing, ROLE_LABEL } from '@/lib/roles';
+import { BRAND } from '@pansari/shared';
 
 export default function Account() {
   const { client, user } = useData();
@@ -45,7 +46,7 @@ export default function Account() {
         <Text className="text-muted">{user?.phone}</Text>
       </Card>
       <Card className="gap-3">
-        <Text className="text-[16px] font-bold text-ink">Pansari wallet</Text>
+        <Text className="text-[16px] font-bold text-ink">{BRAND.walletName}</Text>
         <Text className="text-3xl font-extrabold text-ink">{rs(shop.profile?.walletBalance ?? 0)}</Text>
         {client.onlinePayments ? (
           <>

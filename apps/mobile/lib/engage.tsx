@@ -25,6 +25,7 @@ import {
 import type { InventoryRow, Notif, OrderRow } from '@pansari/client';
 import { Button, Card, rs } from '@/components/ui';
 import { errMsg, useData } from './data';
+import { BRAND } from '@pansari/shared';
 
 /* ------------------------------------------------------------------ links */
 
@@ -290,7 +291,7 @@ function StarRow({ value, onChange, label }: { value: number; onChange?: (n: num
     <View className="flex-row gap-1" accessibilityLabel={label}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Pressable key={n} disabled={!onChange} onPress={() => onChange?.(n)} accessibilityLabel={`${n} star${n === 1 ? '' : 's'}`} hitSlop={4}>
-          <Star size={onChange ? 30 : 16} color={n <= value ? '#f2b705' : '#e2d6c8'} fill={n <= value ? '#f2b705' : 'transparent'} />
+          <Star size={onChange ? 30 : 16} color={n <= value ? BRAND.colors.accent : '#e2d6c8'} fill={n <= value ? BRAND.colors.accent : 'transparent'} />
         </Pressable>
       ))}
     </View>

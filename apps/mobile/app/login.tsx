@@ -6,6 +6,7 @@ import { errMsg, useData } from '@/lib/data';
 import { landing } from '@/lib/roles';
 import { markJustLoggedIn } from '@/lib/engage';
 import { authErrorText, otpSendBlocked, resendWaitSeconds } from '@pansari/shared';
+import { BRAND } from '@pansari/shared';
 
 export default function Login() {
   const { client } = useData();
@@ -52,7 +53,7 @@ export default function Login() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled">
-      <Text className="text-2xl font-extrabold text-kum">Pansari Express</Text>
+      <Text className="text-2xl font-extrabold text-kum">{BRAND.name}</Text>
       <Text className="text-muted">Sign in with your mobile number. Demo OTP is 123456.</Text>
       {!vid ? (
         <>

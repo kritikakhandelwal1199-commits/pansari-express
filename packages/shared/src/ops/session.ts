@@ -9,6 +9,7 @@
  *             with a one-minute warning. Customers and riders stay signed in.
  */
 import type { Role } from '../roles.js';
+import { BRAND } from '../brand.js';
 
 export const OTP_RESEND_SECONDS = 30;
 export const OTP_MAX_SENDS = 5;
@@ -74,7 +75,7 @@ export interface DeviceInfo {
 
 /** Friendly name for a browser from its user agent. */
 export function deviceLabel(userAgent: string, app?: 'android' | 'ios'): string {
-  if (app) return app === 'ios' ? 'Pansari app on iPhone' : 'Pansari app on Android';
+  if (app) return app === 'ios' ? `${BRAND.shortName} app on iPhone` : `${BRAND.shortName} app on Android`;
   const ua = userAgent || '';
   const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iPod/.test(ua) ? 'iPhone' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'a device';

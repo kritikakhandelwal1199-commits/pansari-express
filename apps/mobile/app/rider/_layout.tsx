@@ -1,8 +1,9 @@
 import { Tabs } from 'expo-router';
 import { Bike, IdCard, Wallet } from 'lucide-react-native';
 import { RoleGate, SignOutButton } from '@/components/role';
+import { BRAND } from '@pansari/shared';
 
-const tab = { tabBarActiveTintColor: '#a3122b', tabBarInactiveTintColor: '#7a6352', headerStyle: { backgroundColor: '#fbf6ee' }, headerTintColor: '#23140b', sceneStyle: { backgroundColor: '#fbf6ee' }, headerRight: () => <SignOutButton /> };
+const tab = { tabBarActiveTintColor: BRAND.colors.primary, tabBarInactiveTintColor: '#7a6352', headerStyle: { backgroundColor: BRAND.colors.background }, headerTintColor: '#23140b', sceneStyle: { backgroundColor: BRAND.colors.background }, headerRight: () => <SignOutButton /> };
 
 export default function RiderLayout() {
   return (

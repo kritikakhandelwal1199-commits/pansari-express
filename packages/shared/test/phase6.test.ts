@@ -271,3 +271,12 @@ describe('search', () => {
     expect(pushRecentSearch(['kaju', 'tea'], 'Tea')).toEqual(['Tea', 'kaju']);
   });
 });
+
+describe('brand', () => {
+  it('exposes the brand and module switches', async () => {
+    const { BRAND, featureOn } = await import('../src/brand.js');
+    expect(BRAND.name.length).toBeGreaterThan(2);
+    expect(BRAND.colors.primary).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(featureOn('khata')).toBe(BRAND.features.khata !== false);
+  });
+});

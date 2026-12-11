@@ -1,0 +1,49 @@
+{
+  "id": "pansari",
+  "name": "Pansari Express",
+  "shortName": "Pansari",
+  "tagline": "Jadibuti, pooja, shaadi samagri and dry fruits, delivered in Jaipur",
+  "walletName": "Pansari wallet",
+  "city": "Jaipur",
+  "colors": {
+    "primary": "#a3122b",
+    "primaryDark": "#d33a52",
+    "accent": "#f2b705",
+    "background": "#fbf6ee"
+  },
+  "app": {
+    "androidPackage": "in.pansari.express",
+    "iosBundleId": "in.pansari.express",
+    "scheme": "pansari",
+    "version": "0.5.0",
+    "build": 5
+  },
+  "web": {
+    "domain": "pansari-express.web.app",
+    "firebaseProject": "pansari-express"
+  },
+  "support": {
+    "phone": null,
+    "whatsapp": null,
+    "email": null
+  },
+  "features": {
+    "delivery": true,
+    "walkInQr": true,
+    "khata": true,
+    "riders": true,
+    "offers": true,
+    "ratings": true,
+    "returns": true,
+    "loyalty": true,
+    "referral": true,
+    "subscriptions": true,
+    "wishlist": true,
+    "purchaseOrders": true,
+    "expenses": true,
+    "attendance": true,
+    "offlinePos": true,
+    "weighingScale": true,
+    "hindi": true
+  }
+}

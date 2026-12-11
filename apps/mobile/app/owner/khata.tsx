@@ -6,6 +6,7 @@ import type { KhataAccountRow } from '@pansari/client';
 import { Empty, fmtTime, Seg, Sheet, toPaise, useStore } from '@/components/role';
 import { Badge, Button, Card, ErrorText, Field, rs } from '@/components/ui';
 import { errMsg, useData, useResource } from '@/lib/data';
+import { BRAND } from '@pansari/shared';
 
 type Mode = { kind: 'new' } | { kind: 'pay'; a: KhataAccountRow } | { kind: 'book'; a: KhataAccountRow };
 const KIND: Record<string, string> = { CREDIT_SALE: 'Bill on khata', PAYMENT: 'Payment received', OPENING: 'Opening dues' };
@@ -33,7 +34,7 @@ export default function Khata() {
     .filter((a) => (show === 'due' ? a.balance > 0 : true))
     .filter((a) => !needle || a.name.toLowerCase().includes(needle) || (needle.replace(/\D/g, '').length >= 3 && a.phone.includes(needle.replace(/\D/g, ''))))
     .sort((a, b) => b.balance - a.balance);
-  const shopName = store?.name ?? 'Pansari Express';
+  const shopName = store?.name ?? BRAND.name;
 
   async function create() {
     setBusy(true);

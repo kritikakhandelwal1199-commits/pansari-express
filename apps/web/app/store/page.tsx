@@ -11,6 +11,7 @@ import { Badge, Button, Field, Input, Skeleton } from '@/components/ui';
 import { useData, useGuest, useResource } from '@/lib/data/provider';
 import { productArtUrl, type GuestCart, type InventoryRow, type InvoiceRow, type StoreInfo } from '@/lib/data/types';
 import { cn, daysUntil, errMsg, fmtDate, openPdf, rs } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 const MOCK_TURNSTILE = 'mock-turnstile-pass';
 
@@ -238,7 +239,7 @@ function Shop({ store, onBill, qrExp }: { store: StoreInfo; onBill: (b: InvoiceR
               <Clock className="size-3" /> Session ends in {minutesLeft} min · prices incl. GST
             </div>
           </div>
-          <span className="font-brand text-lg text-kum">Pansari</span>
+          <span className="font-brand text-lg text-kum">{BRAND.shortName}</span>
         </div>
         <div className="relative mt-3">
           <Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted" />

@@ -9,6 +9,7 @@ import { Button, Card, CardTitle, Dialog, DialogContent, EmptyState, Field, Inpu
 import { useData, useResource } from '@/lib/data/provider';
 import type { Address } from '@/lib/data/types';
 import { cn, errMsg, fmtTime, rs, toPaise } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 const TXN_LABEL = { TOPUP: 'Money added', ORDER_DEBIT: 'Paid for order', REFUND: 'Refund', ADJUSTMENT: 'Adjustment' } as const;
 
@@ -86,7 +87,7 @@ export default function AccountPage() {
       <Card className="grid gap-3">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
-            <Wallet className="size-5 text-kum" /> Pansari wallet
+            <Wallet className="size-5 text-kum" /> {BRAND.walletName}
           </CardTitle>
           {data.onlinePayments ? (
             <Button size="sm" onClick={() => setTopOpen(true)}>

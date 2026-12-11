@@ -13,6 +13,7 @@ import { reply as botReply, suggestionsFor, type ChatAction, type Role, type Tic
 import { useData } from '@/lib/data/provider';
 import { ORDER_STATUS } from '@/lib/labels';
 import { cn, errMsg, rs } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 interface Msg {
   from: 'user' | 'bot';
@@ -150,7 +151,7 @@ export function ChatWidget({ role, storeId, className, lift }: { role: Role | 'a
           >
             <header className="flex items-center justify-between bg-kum px-4 py-3 text-kum-ink">
               <div>
-                <div className="font-bold">Pansari help</div>
+                <div className="font-bold">{BRAND.shortName} help</div>
                 <div className="text-[12px] text-white/80">Instant answers · a person if needed</div>
               </div>
               <button onClick={() => setOpen(false)} aria-label="Close help" className="rounded-full p-1.5 hover:bg-white/10">

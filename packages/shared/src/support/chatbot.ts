@@ -7,6 +7,7 @@
  * An LLM can later be plugged in behind `fallback` without changing the widget.
  */
 import type { Role } from '../roles.js';
+import { BRAND } from '../brand.js';
 
 export type ChatAction =
   | { type: 'ORDER_STATUS'; orderId?: string }
@@ -174,11 +175,11 @@ export function reply(text: string, ctx: BotContext): BotReply {
     case 'cancel_order':
       return {
         ...base,
-        text: 'You can cancel an order yourself until the store starts packing it. Open the order and tap "Cancel order". If you paid online, the money goes back to your Pansari wallet instantly.',
+        text: 'You can cancel an order yourself until the store starts packing it. Open the order and tap "Cancel order". If you paid online, the money goes back to your ' + BRAND.walletName + ' instantly.',
         actions: [{ type: 'OPEN', path: '/orders', label: 'Open my orders' }],
       };
     case 'refund':
-      return { ...base, text: 'Refunds for cancelled orders go to your Pansari wallet right away and can be used on the next order. For a problem with a delivered order, I will raise a ticket.', actions: [{ type: 'OPEN', path: '/account', label: 'See wallet' }, { type: 'ESCALATE', category: 'PAYMENT', summary }] };
+      return { ...base, text: 'Refunds for cancelled orders go to your ' + BRAND.walletName + ' right away and can be used on the next order. For a problem with a delivered order, I will raise a ticket.', actions: [{ type: 'OPEN', path: '/account', label: 'See wallet' }, { type: 'ESCALATE', category: 'PAYMENT', summary }] };
     case 'damaged':
       return { ...base, text: 'Sorry about that. I am raising a damaged-item ticket for the shop. Please keep the item and packet — the shop will call you within a few hours to replace or refund it.', escalate: true, actions: [{ type: 'ESCALATE', category: 'DAMAGED_ITEM', summary }] };
     case 'missing_item':

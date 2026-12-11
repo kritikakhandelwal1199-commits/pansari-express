@@ -1,3 +1,4 @@
+import { BRAND } from '../brand.js';
 /**
  * Owner dashboard figures and the customer's "buy again" list, computed from data the screen
  * already reads (invoices, orders) — no extra collections, works the same in demo and live.
@@ -97,7 +98,7 @@ export function orderUpdateText(status: string, o: { storeName: string; orderId:
     HANDED_TO_RIDER: `your order ${no} is with our delivery partner.`,
     OUT_FOR_DELIVERY: `your order ${no} is on the way.${o.codDue ? ` Please keep ${amt} ready.` : ''} Share the delivery code from the app only at the door.`,
     DELIVERED: `your order ${no} is delivered. Thank you for shopping with us!`,
-    CANCELLED: `your order ${no} was cancelled. Any amount paid is back in your Pansari wallet.`,
+    CANCELLED: `your order ${no} was cancelled. Any amount paid is back in your ${BRAND.walletName}.`,
   };
   return `Namaste! ${o.storeName}: ${line[status] ?? `update on your order ${no}.`}`;
 }

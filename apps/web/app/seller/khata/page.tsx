@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardTitle, Dialog, DialogContent, EmptyState, Fiel
 import { useData, useResource } from '@/lib/data/provider';
 import type { KhataAccountRow } from '@/lib/data/types';
 import { cn, errMsg, fmtTime, rs, toPaise } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 type Sheet = { kind: 'new' } | { kind: 'edit'; a: KhataAccountRow } | { kind: 'pay'; a: KhataAccountRow } | { kind: 'book'; a: KhataAccountRow };
 
@@ -35,7 +36,7 @@ export default function KhataPage() {
     .filter((a) => (show === 'due' ? a.balance > 0 : true))
     .filter((a) => !needle || a.name.toLowerCase().includes(needle) || a.phone.includes(needle.replace(/\D/g, '') || '~'))
     .sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
-  const shopName = store?.name ?? 'Pansari Express';
+  const shopName = store?.name ?? BRAND.name;
 
   function open(s: Sheet) {
     setErr(null);
@@ -164,7 +165,7 @@ export default function KhataPage() {
       <Dialog open={!!sheet} onOpenChange={(v) => !v && setSheet(null)}>
         <DialogContent
           title={!sheet ? '' : sheet.kind === 'new' ? 'New khata' : sheet.kind === 'edit' ? `Edit · ${sheet.a.name}` : sheet.kind === 'pay' ? `Payment from ${sheet.a.name}` : `Khata · ${sheet.a.name}`}
-          description={sheet?.kind === 'pay' ? `${rs(sheet.a.balance)} is due. Count the money first, then record it.` : sheet?.kind === 'new' ? 'The customer can see this khata in the Pansari app when they sign in with the same mobile number.' : undefined}
+          description={sheet?.kind === 'pay' ? `${rs(sheet.a.balance)} is due. Count the money first, then record it.` : sheet?.kind === 'new' ? `The customer can see this khata in the ${BRAND.shortName} app when they sign in with the same mobile number.` : undefined}
         >
           {sheet && (sheet.kind === 'new' || sheet.kind === 'edit') ? (
             <>

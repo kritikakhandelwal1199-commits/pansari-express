@@ -8,6 +8,7 @@ import { Button, Card, Skeleton } from '@/components/ui';
 import { useData, useResource } from '@/lib/data/provider';
 import type { StoreInfo } from '@/lib/data/types';
 import { errMsg, toAppPath } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 export default function QrPage() {
   const { stores } = useSeller();
@@ -52,7 +53,7 @@ function Poster({ store, onPrint, hidden }: { store: StoreInfo; onPrint: () => v
   return (
     <div className={hidden ? 'print:hidden' : ''}>
       <article className="grid justify-items-center gap-4 rounded-[28px] bg-kum p-6 text-center text-kum-ink print:min-h-[95vh] print:content-center print:rounded-none sm:p-8">
-        <div className="font-brand text-[34px] leading-none text-haldi">Pansari Express</div>
+        <div className="font-brand text-[34px] leading-none text-haldi">{BRAND.name}</div>
         <div className="text-lg font-bold">{store.name}</div>
         <div className="rounded-2xl bg-white p-3">{qr.loading ? <Skeleton className="size-[240px]" /> : qr.data ? <Qr value={qr.data.url} size={240} label={`QR to shop ${store.name}`} /> : null}</div>
         <div className="text-[22px] font-extrabold leading-tight">Scan to shop this store</div>

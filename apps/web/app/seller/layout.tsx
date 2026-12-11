@@ -11,20 +11,21 @@ import { useData, useResource } from '@/lib/data/provider';
 import type { AppUser } from '@/lib/data/types';
 import { SellerContext, type SellerCtx } from '@/components/seller';
 import { cn } from '@/lib/utils';
+import { featureOn, type BrandFeature } from '@pansari/shared';
 
 const NAV = [
   { href: '/seller', label: 'Dashboard', icon: LayoutGrid, roles: ['seller', 'staff', 'super_admin'] },
-  { href: '/seller/orders', label: 'Online orders', icon: Bike, roles: ['seller', 'staff'] },
-  { href: '/seller/map', label: 'Delivery map', icon: MapIcon, roles: ['seller', 'staff'] },
-  { href: '/seller/riders', label: 'Riders & cash', icon: Users, roles: ['seller', 'staff'] },
-  { href: '/seller/khata', label: 'Khata (udhaar)', icon: BookOpen, roles: ['seller', 'staff'] },
-  { href: '/seller/offers', label: 'Offers & festivals', icon: Megaphone, roles: ['seller'] },
-  { href: '/seller/ratings', label: 'Ratings', icon: Star, roles: ['seller', 'staff'] },
+  { href: '/seller/orders', label: 'Online orders', icon: Bike, roles: ['seller', 'staff'], feature: 'delivery' as BrandFeature },
+  { href: '/seller/map', label: 'Delivery map', icon: MapIcon, roles: ['seller', 'staff'], feature: 'delivery' as BrandFeature },
+  { href: '/seller/riders', label: 'Riders & cash', icon: Users, roles: ['seller', 'staff'], feature: 'riders' as BrandFeature },
+  { href: '/seller/khata', label: 'Khata (udhaar)', icon: BookOpen, roles: ['seller', 'staff'], feature: 'khata' as BrandFeature },
+  { href: '/seller/offers', label: 'Offers & festivals', icon: Megaphone, roles: ['seller'], feature: 'offers' as BrandFeature },
+  { href: '/seller/ratings', label: 'Ratings', icon: Star, roles: ['seller', 'staff'], feature: 'ratings' as BrandFeature },
   { href: '/seller/products', label: 'Products', icon: Package, roles: ['seller', 'super_admin'] },
   { href: '/seller/inventory', label: 'Stock', icon: Boxes, roles: ['seller', 'staff'] },
   { href: '/seller/ledger', label: 'Stock ledger', icon: BookText, roles: ['seller', 'staff'] },
   { href: '/seller/invoices', label: 'Invoices & GST', icon: FileText, roles: ['seller', 'staff'] },
-  { href: '/seller/qr', label: 'Store QR', icon: QrCode, roles: ['seller'] },
+  { href: '/seller/qr', label: 'Store QR', icon: QrCode, roles: ['seller'], feature: 'walkInQr' as BrandFeature },
   { href: '/seller/kyc', label: 'Business KYC', icon: BadgeCheck, roles: ['seller'] },
   { href: '/seller/support', label: 'Help requests', icon: LifeBuoy, roles: ['seller', 'staff', 'super_admin'] },
   { href: '/seller/security', label: 'Sign-ins & devices', icon: ShieldCheck, roles: ['seller', 'staff', 'super_admin'] },
@@ -36,7 +37,7 @@ function Shell({ user, children }: { user: AppUser; children: React.ReactNode })
   const stores = useResource(() => data.listStores(), [data, user.uid]);
   const ids = React.useMemo(() => (stores.data ?? []).map((s) => s.storeId), [stores.data]);
   const [storeId, setStoreId] = useSelectedStore(ids);
-  const nav = NAV.filter((n) => n.roles.includes(user.role));
+  const nav = NAV.filter((n) => n.roles.includes(user.role) && (!('feature' in n) || featureOn((n as { feature: BrandFeature }).feature)));
   const value: SellerCtx = { user, stores: stores.data ?? [], storeId, store: stores.data?.find((s) => s.storeId === storeId), setStoreId, isOwner: user.role === 'seller' };
 
   return (

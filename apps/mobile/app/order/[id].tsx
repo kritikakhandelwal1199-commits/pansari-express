@@ -9,6 +9,7 @@ import { useShop } from '@/lib/shop';
 import { PodPhoto, RiderTracker } from '@/components/ops';
 import { RatingBox } from '@/lib/engage';
 import { slotText } from '@pansari/shared';
+import { BRAND } from '@pansari/shared';
 
 export default function OrderScreen() {
   const { id, new: isNew } = useLocalSearchParams<{ id: string; new?: string }>();
@@ -71,7 +72,7 @@ export default function OrderScreen() {
         {closed ? (
           <Text className="rounded-xl bg-[#fde7ea] p-3 text-sm text-danger">
             {o.cancelReason}
-            {o.payment.status === 'REFUNDED' ? `\n${rs(o.grandTotal)} refunded to your Pansari wallet.` : ''}
+            {o.payment.status === 'REFUNDED' ? `\n${rs(o.grandTotal)} refunded to your ${BRAND.walletName}.` : ''}
           </Text>
         ) : (
           <View>

@@ -13,11 +13,12 @@ import { Button, Card, CardTitle, EmptyState } from '@/components/ui';
 import { useData } from '@/lib/data/provider';
 import { productArtUrl } from '@/lib/data/types';
 import { cn, errMsg, rs } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 const METHODS: { id: OnlinePaymentMethod; label: string; sub: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'UPI_INTENT', label: 'UPI', sub: 'GPay, PhonePe, Paytm, BHIM', icon: Smartphone },
   { id: 'CARD', label: 'Card', sub: 'Debit or credit card', icon: CreditCard },
-  { id: 'WALLET', label: 'Pansari wallet', sub: 'Refunds and added money', icon: Wallet },
+  { id: 'WALLET', label: BRAND.walletName, sub: 'Refunds and added money', icon: Wallet },
   { id: 'COD', label: 'Cash on delivery', sub: `Up to ${rs(COD_LIMIT)}`, icon: Banknote },
 ];
 

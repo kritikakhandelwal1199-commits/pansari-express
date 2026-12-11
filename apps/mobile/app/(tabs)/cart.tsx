@@ -9,11 +9,12 @@ import { QtyButton } from '@/components/QtyButton';
 import { Button, Card, ErrorText, rs } from '@/components/ui';
 import { errMsg, useData } from '@/lib/data';
 import { useShop } from '@/lib/shop';
+import { BRAND } from '@pansari/shared';
 
 const METHODS: { id: OnlinePaymentMethod; label: string; sub: string }[] = [
   { id: 'UPI_INTENT', label: 'UPI', sub: 'GPay, PhonePe, Paytm, BHIM' },
   { id: 'CARD', label: 'Card', sub: 'Debit or credit card' },
-  { id: 'WALLET', label: 'Pansari wallet', sub: '' },
+  { id: 'WALLET', label: BRAND.walletName, sub: '' },
   { id: 'COD', label: 'Cash on delivery', sub: `Up to ${rs(COD_LIMIT)}` },
 ];
 

@@ -13,6 +13,7 @@ import { Badge, Button, Card, CardTitle, Dialog, DialogContent, Field, Input, Sk
 import { useData, useResource } from '@/lib/data/provider';
 import { ORDER_STATUS, PAYMENT_LABEL } from '@/lib/labels';
 import { cn, errMsg, fmtTime, openPdf, rs } from '@/lib/utils';
+import { BRAND } from '@pansari/shared';
 
 function OrderView() {
   const params = useSearchParams();
@@ -104,7 +105,7 @@ function OrderView() {
             <XCircle className="mt-0.5 size-4 text-danger" />
             <div>
               <div className="font-semibold">{o.cancelReason}</div>
-              {o.payment.status === 'REFUNDED' ? <div className="text-muted">{rs(o.grandTotal)} was refunded to your Pansari wallet.</div> : null}
+              {o.payment.status === 'REFUNDED' ? <div className="text-muted">{rs(o.grandTotal)} was refunded to your {BRAND.walletName}.</div> : null}
             </div>
           </div>
         ) : (
@@ -193,7 +194,7 @@ function OrderView() {
       ) : null}
 
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
-        <DialogContent title="Cancel this order?" description={o.payment.status === 'PAID' ? `${rs(o.payable ?? o.grandTotal)} will go back to your Pansari wallet right away.` : 'Nothing has been charged.'}>
+        <DialogContent title="Cancel this order?" description={o.payment.status === 'PAID' ? `${rs(o.payable ?? o.grandTotal)} will go back to your ${BRAND.walletName} right away.` : 'Nothing has been charged.'}>
           <Field label="Reason (optional)">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ordered by mistake" maxLength={140} />
           </Field>

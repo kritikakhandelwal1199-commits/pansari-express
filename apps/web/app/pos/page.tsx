@@ -11,6 +11,7 @@ import { Badge, Button, Dialog, DialogContent, Field, Input, Select, Skeleton } 
 import { useData, useResource } from '@/lib/data/provider';
 import type { AppUser, InventoryRow, SaleResult } from '@/lib/data/types';
 import { cn, errMsg, openPdf, rs } from '@/lib/utils';
+import { BRAND, featureOn } from '@pansari/shared';
 
 type Line = { productId: string; qty: number };
 type PayMethod = 'CASH' | 'UPI_QR' | 'CARD' | 'KHATA';
@@ -177,9 +178,11 @@ function Counter({ user }: { user: AppUser }) {
         </span>
         <div className="ml-auto flex items-center gap-2">
           <span className="hidden text-[12px] text-muted lg:inline">F2 search · F4 cash · F8 UPI</span>
-          <Button variant="outline" size="sm" onClick={() => setScan(true)} disabled={busy}>
-            <QrCode className="size-4" /> Walk-in QR
-          </Button>
+          {featureOn('walkInQr') ? (
+            <Button variant="outline" size="sm" onClick={() => setScan(true)} disabled={busy}>
+              <QrCode className="size-4" /> Walk-in QR
+            </Button>
+          ) : null}
           <Button variant="ghost" size="sm" asChild>
             <Link href="/seller">
               <LayoutGrid className="size-4" /> Portal
@@ -332,9 +335,11 @@ function Counter({ user }: { user: AppUser }) {
               <Button size="lg" variant="outline" disabled={!lines.length || busy} onClick={() => setPay('CARD')}>
                 <CreditCard className="size-5" /> Card
               </Button>
-              <Button size="lg" variant="outline" disabled={!lines.length || busy} onClick={() => setPay('KHATA')}>
-                <BookOpen className="size-5" /> Khata
-              </Button>
+              {featureOn('khata') ? (
+                <Button size="lg" variant="outline" disabled={!lines.length || busy} onClick={() => setPay('KHATA')}>
+                  <BookOpen className="size-5" /> Khata
+                </Button>
+              ) : null}
             </div>
           </div>
         </aside>
@@ -353,7 +358,7 @@ function Counter({ user }: { user: AppUser }) {
       ) : null}
 
       <Dialog open={!!pay} onOpenChange={(o) => !o && setPay(null)}>
-        {pay ? <PayDialog method={pay} amount={total} vpa={store?.upiVpa ?? null} payee={store?.name ?? 'Pansari Express'} busy={busy} onConfirm={(k) => commit(pay, k)} /> : null}
+        {pay ? <PayDialog method={pay} amount={total} vpa={store?.upiVpa ?? null} payee={store?.name ?? BRAND.name} busy={busy} onConfirm={(k) => commit(pay, k)} /> : null}
       </Dialog>
       <Dialog open={scan} onOpenChange={setScan}>
         {scan ? <ScanDialog onToken={redeem} /> : null}

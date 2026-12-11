@@ -9,6 +9,7 @@ import { DataProvider } from '@/lib/data';
 import { ShopProvider } from '@/lib/shop';
 import { RecaptchaHost } from '@/lib/live';
 import { SessionGuard, touchedNow } from '@/lib/engage';
+import { BRAND } from '@pansari/shared';
 
 export default function RootLayout() {
   return (
@@ -17,18 +18,18 @@ export default function RootLayout() {
       <DataProvider
         fallback={
           <View className="flex-1 items-center justify-center bg-bg">
-            <ActivityIndicator color="#a3122b" />
+            <ActivityIndicator color={BRAND.colors.primary} />
           </View>
         }
       >
         <ShopProvider>
           <View style={{ flex: 1 }} onTouchStart={touchedNow}>
-          <Stack screenOptions={{ headerTintColor: '#a3122b', headerStyle: { backgroundColor: '#fbf6ee' }, contentStyle: { backgroundColor: '#fbf6ee' } }}>
+          <Stack screenOptions={{ headerTintColor: BRAND.colors.primary, headerStyle: { backgroundColor: BRAND.colors.background }, contentStyle: { backgroundColor: BRAND.colors.background } }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
             <Stack.Screen name="login" options={{ title: 'Sign in', presentation: 'modal' }} />
             <Stack.Screen name="address" options={{ title: 'Delivery address', presentation: 'modal' }} />
-            <Stack.Screen name="help" options={{ title: 'Pansari help', presentation: 'modal' }} />
+            <Stack.Screen name="help" options={{ title: `${BRAND.shortName} help`, presentation: 'modal' }} />
             <Stack.Screen name="owner" options={{ headerShown: false }} />
             <Stack.Screen name="staff" options={{ headerShown: false }} />
             <Stack.Screen name="rider" options={{ headerShown: false }} />

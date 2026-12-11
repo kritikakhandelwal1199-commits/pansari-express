@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View, type PressableProps, type TextInputProps } from 'react-native';
 import { formatINR } from '@pansari/shared';
+import { BRAND } from '@pansari/shared';
 
 export const rs = (p: number) => formatINR(p);
 
@@ -17,7 +18,7 @@ export function Button({ title, variant = 'kum', busy, className, disabled, ...p
   const v = V[variant];
   return (
     <Pressable accessibilityRole="button" disabled={disabled || busy} className={`h-12 flex-row items-center justify-center gap-2 rounded-xl px-4 ${v.box} ${disabled ? 'opacity-40' : ''} ${className ?? ''}`} {...p}>
-      {busy ? <ActivityIndicator color={variant === 'kum' || variant === 'leaf' ? '#fff' : '#a3122b'} /> : null}
+      {busy ? <ActivityIndicator color={variant === 'kum' || variant === 'leaf' ? '#fff' : BRAND.colors.primary} /> : null}
       <Text className={`text-[15px] font-bold ${v.text}`}>{title}</Text>
     </Pressable>
   );
