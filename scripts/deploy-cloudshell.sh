@@ -25,12 +25,30 @@ printf '{\n  "projects": { "default": "%s" }\n}\n' "$PROJECT" > .firebaserc
 say "Turning on the Google APIs the app needs"
 gcloud services enable firestore.googleapis.com cloudfunctions.googleapis.com cloudbuild.googleapis.com \
   artifactregistry.googleapis.com run.googleapis.com eventarc.googleapis.com secretmanager.googleapis.com \
-  firebasestorage.googleapis.com identitytoolkit.googleapis.com pubsub.googleapis.com --project "$PROJECT"
+  firebasestorage.googleapis.com identitytoolkit.googleapis.com pubsub.googleapis.com iamcredentials.googleapis.com --project "$PROJECT"
 
 say "Firestore database ($REGION)"
 if ! gcloud firestore databases describe --database='(default)' --project "$PROJECT" >/dev/null 2>&1; then
   gcloud firestore databases create --location="$REGION" --type=firestore-native --project "$PROJECT"
 fi
+
+say "Daily database backup (kept 7 days)"
+if ! gcloud firestore backups schedules list --database='(default)' --project "$PROJECT" --format='value(name)' 2>/dev/null | grep -q .; then
+  gcloud firestore backups schedules create --database='(default)' --recurrence=daily --retention=7d --project "$PROJECT" || echo "  (backup schedule not created - add it in the console)"
+fi
+
+say "Email sign-in links + PIN sign-in tokens"
+# Email link sign-in (free) is how people recover a forgotten PIN without an SMS.
+curl -sf -X PATCH -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+  -H "X-Goog-User-Project: $PROJECT" \
+  "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config?updateMask=signIn.email.enabled,signIn.email.passwordRequired" \
+  -d '{"signIn":{"email":{"enabled":true,"passwordRequired":false}}}' >/dev/null \
+  || echo "  (turn on Email/Password + Email link in Firebase console > Authentication > Sign-in method)"
+# pinLogin / redeemLoginCode sign people in with custom tokens: the functions' account must be able to sign them.
+PNUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+RUN_SA="$PNUM-compute@developer.gserviceaccount.com"
+gcloud iam service-accounts add-iam-policy-binding "$RUN_SA" --member="serviceAccount:$RUN_SA" \
+  --role=roles/iam.serviceAccountTokenCreator --project "$PROJECT" >/dev/null || echo "  (grant Service Account Token Creator to $RUN_SA on itself)"
 
 say "Secrets"
 if [ ! -f "$STATE" ]; then

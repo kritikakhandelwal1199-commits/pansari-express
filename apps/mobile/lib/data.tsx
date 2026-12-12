@@ -29,7 +29,7 @@ export function DataProvider({ children, fallback }: { children: React.ReactNode
     let alive = true;
     void hydratedStorage().then((storage) => {
       if (!alive) return;
-      const client: DataClient = DATA_MODE === 'firebase' ? createLiveClient() : new DemoDataClient({ storage, sessionStorage: memoryStorage(), noWindowSync: true });
+      const client: DataClient = DATA_MODE === 'firebase' ? createLiveClient(storage) : new DemoDataClient({ storage, sessionStorage: memoryStorage(), noWindowSync: true });
       setState({ client, storage });
     });
     return () => {

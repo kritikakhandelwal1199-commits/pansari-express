@@ -119,6 +119,8 @@ log('super admin:', OWNER_PHONE);
 const uid = {};
 for (const t of TEAM) {
   uid[t.key] = await userByPhone(t.phone, t.name);
+  // Test logins skip the email step (an example.com address marked verified); they still set a PIN at first sign-in.
+  await auth.updateUser(uid[t.key], { email: `${t.key}.demo@example.com`, emailVerified: true }).catch((e) => log('email for', t.key, 'not set:', e.message));
   const claims = t.role === 'customer' ? {} : t.role === 'seller' || t.role === 'staff' ? { role: t.role, vendorId: t.vendorId, storeIds: t.storeIds } : { role: t.role };
   await auth.setCustomUserClaims(uid[t.key], claims);
   if (t.role === 'rider') {

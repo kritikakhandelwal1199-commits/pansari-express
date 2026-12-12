@@ -141,6 +141,12 @@ import { BRAND, ReturnError, planReturnRequest, creditNoteComputation, planRetur
 import { LocalGeoProvider, MockGstProvider } from '@pansari/adapters';
 import type { IntegrationStatus, PaymentSession, AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, RewardEntry, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, AuditRow, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, KycDocRow, KycUploadInput, LedgerRow, OrderRow, PickTask, PlaceOrderInput, ProductInfo, ProductInput, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, UserRow, WalletTxn, ZoneRow } from './types';
 import { DataError } from './types';
+import type { PinInput } from './types';
+import { PIN_MAX_FAILS, PIN_SET_FRESH_SECONDS, LOGIN_CODE_TTL_MS, maskPhone, normaliseEmail, pinProblem, upsertProfile, validEmail, type SecurityStatus, type TrustedProfile } from '@pansari/shared';
+
+/** Demo team accounts come ready: email verified, PIN set, this browser trusted. */
+export const DEMO_PIN = '2580';
+const TRUSTED_KEY = 'px-trusted-v1';
 
 const KEY = 'pansari-demo-v3';
 const STAFF_KEY = 'pansari-demo-staff';
@@ -258,7 +264,17 @@ interface RepeatRec {
   lastOrderId: string | null;
   lastError: string | null;
 }
+interface DemoSecurity {
+  email: string | null;
+  emailVerified: boolean;
+  pendingEmail?: string | null;
+  pin: string | null;
+  fails: number;
+}
+
 interface State {
+  /** PIN sign-in, keyed by uid (demo keeps the PIN as is — no real secrets here). */
+  security?: Record<string, DemoSecurity>;
   stores: (StoreInfo & { isActive: boolean; acceptsOnline: boolean; location: { lat: number; lng: number } })[];
   orders: OrderRec[];
   profiles: Record<string, Profile>;
@@ -807,16 +823,156 @@ export class DemoDataClient implements DataClient {
     if (code !== OTP) throw new DataError('Wrong OTP (demo OTP is 123456)', 'INVALID_CODE');
     const phone = verificationId.replace(/^demo:/, '');
     const user = this.st.users[phone] ?? (this.st.users[phone] = { uid: `u-${phone.slice(-4)}`, phone, displayName: null, role: 'customer', isAnonymous: false });
+    const sec = this.st.security ?? (this.st.security = {});
+    if (ACCOUNTS.some((a) => a.phone === phone)) {
+      // Ready-made demo team: no setup steps, PIN 2580 works on this browser straight away.
+      sec[user.uid] ??= { email: `${(user.displayName ?? 'team').split(' ')[0]!.toLowerCase().replace(/[^a-z]/g, '')}@example.com`, emailVerified: true, pin: DEMO_PIN, fails: 0 };
+      if (!(await this.trustedProfiles()).some((p) => p.uid === user.uid) && sec[user.uid]!.pin) await this.trustHere(user);
+      return this.signInAs(user, 'otp');
+    }
+    return this.signInAs(user, 'otp');
+  }
+  private freshMs = 0;
+  private signInAs(user: AppUser, how: 'otp' | 'email' | 'pin') {
+    const sec = this.st.security?.[user.uid];
+    user.email = sec?.emailVerified ? sec.email : null;
     this.staff = user;
+    this.freshMs = how === 'pin' ? 0 : Date.now();
     try {
-      this.ls?.setItem(STAFF_KEY, phone);
+      this.ls?.setItem(STAFF_KEY, user.phone ?? '');
     } catch {}
-    this.st.logins!.unshift({ uid: user.uid, name: user.displayName, role: user.role, device: 'This browser (demo)', atMs: Date.now(), vendorId: user.vendorId ?? null });
+    this.st.logins!.unshift({ uid: user.uid, name: user.displayName, role: user.role, device: how === 'pin' ? 'This browser (demo, PIN)' : 'This browser (demo)', atMs: Date.now(), vendorId: user.vendorId ?? null });
     if (this.st.logins!.length > 300) this.st.logins!.length = 300;
-    this.audit(user, 'auth.login', 'users', user.uid, null, { device: 'demo' });
+    this.audit(user, 'auth.login', 'users', user.uid, null, { device: 'demo', how });
     this.save();
-    this.staffL.forEach((l) => l(user));
-    return user;
+    this.staffL.forEach((l) => l(this.staff));
+    return this.staff;
+  }
+
+  /* -------------------------------------------------- PIN sign-in (demo) */
+  private sec(uid: string): DemoSecurity {
+    const all = this.st.security ?? (this.st.security = {});
+    return (all[uid] ??= { email: null, emailVerified: false, pin: null, fails: 0 });
+  }
+  async trustedProfiles(): Promise<TrustedProfile[]> {
+    try {
+      const list = JSON.parse(this.ls?.getItem(TRUSTED_KEY) ?? '[]') as TrustedProfile[];
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+  private async trustHere(u: AppUser) {
+    const secret = randomId(43).replace(/[^A-Za-z0-9_-]/g, 'x').padEnd(43, 'x').slice(0, 43);
+    const list = upsertProfile(await this.trustedProfiles(), { uid: u.uid, name: u.displayName, phoneMasked: maskPhone(u.phone), role: u.role, deviceSecret: secret, addedMs: Date.now() });
+    try {
+      this.ls?.setItem(TRUSTED_KEY, JSON.stringify(list));
+    } catch {}
+  }
+  async forgetProfile(uid: string) {
+    try {
+      this.ls?.setItem(TRUSTED_KEY, JSON.stringify((await this.trustedProfiles()).filter((p) => p.uid !== uid)));
+    } catch {}
+  }
+  async securityStatus(_deviceId: string): Promise<SecurityStatus> {
+    const u = this.me();
+    const s = this.sec(u.uid);
+    const trusted = (await this.trustedProfiles()).some((p) => p.uid === u.uid);
+    return { phone: u.phone, email: s.email, emailVerified: s.emailVerified, hasPin: !!s.pin, pinLocked: s.fails >= PIN_MAX_FAILS, deviceTrusted: trusted && !!s.pin };
+  }
+  async sendEmailVerification(email: string) {
+    const u = this.me();
+    if (!validEmail(email)) throw new DataError('Enter a valid email address');
+    const e = normaliseEmail(email);
+    const taken = Object.entries(this.st.security ?? {}).some(([uid, s]) => uid !== u.uid && s.email === e);
+    if (taken) throw new DataError('This email is already used by another account.');
+    this.sec(u.uid).pendingEmail = e;
+    this.save();
+  }
+  async refreshEmailVerified() {
+    // Demo: no email is sent — "I have opened the link" counts as opening it.
+    const u = this.me();
+    const s = this.sec(u.uid);
+    if (s.pendingEmail) {
+      s.email = s.pendingEmail;
+      s.emailVerified = true;
+      s.pendingEmail = null;
+      u.email = s.email;
+      this.save();
+    }
+    return s.emailVerified;
+  }
+  async savePin(input: PinInput) {
+    const u = this.me();
+    const s = this.sec(u.uid);
+    const fresh = Date.now() - this.freshMs < PIN_SET_FRESH_SECONDS * 1000;
+    if (input.mode === 'trust') {
+      if (!fresh) throw new DataError('Verify by email or OTP first');
+      if (s.fails >= PIN_MAX_FAILS) throw new DataError('Too many wrong PINs. Tap "Forgot PIN" and verify by email or OTP.', 'PIN_LOCKED');
+      if (s.pin !== input.pin) {
+        s.fails++;
+        this.save();
+        throw new DataError(s.fails >= PIN_MAX_FAILS ? 'Too many wrong PINs. Tap "Forgot PIN" and verify by email or OTP.' : `Wrong PIN. ${PIN_MAX_FAILS - s.fails} tries left.`, s.fails >= PIN_MAX_FAILS ? 'PIN_LOCKED' : undefined);
+      }
+    } else {
+      const bad = pinProblem(input.pin);
+      if (bad) throw new DataError(bad);
+      if (!u.phone) throw new DataError('Verify your mobile number first');
+      if (!s.emailVerified) throw new DataError('Verify your email first');
+      if (!fresh && !(s.pin && input.currentPin === s.pin)) throw new DataError('Verify by email or OTP first, or enter your current PIN');
+      s.pin = input.pin;
+    }
+    s.fails = 0;
+    this.save();
+    await this.trustHere(u);
+  }
+  async pinLogin(uid: string, _deviceId: string, pin: string) {
+    const p = (await this.trustedProfiles()).find((x) => x.uid === uid);
+    const user = this.userByUid(uid);
+    if (!p || !user) throw new DataError('This device is no longer trusted. Sign in with email or OTP.', 'DEVICE_NOT_TRUSTED');
+    const s = this.sec(uid);
+    if (!s.pin || s.fails >= PIN_MAX_FAILS) throw new DataError('Too many wrong PINs. Tap "Forgot PIN" and verify by email or OTP.', 'PIN_LOCKED');
+    if (s.pin !== pin) {
+      s.fails++;
+      this.save();
+      if (s.fails >= PIN_MAX_FAILS) throw new DataError('Too many wrong PINs. Tap "Forgot PIN" and verify by email or OTP.', 'PIN_LOCKED');
+      throw new DataError(`Wrong PIN. ${PIN_MAX_FAILS - s.fails} tries left.`);
+    }
+    s.fails = 0;
+    return this.signInAs(user, 'pin');
+  }
+  private codes = new Map<string, { uid: string; code: string; exp: number }>();
+  async sendEmailLoginLink(email: string, _returnUrl: string) {
+    if (!validEmail(email)) throw new DataError('Enter a valid email address');
+    const e = normaliseEmail(email);
+    const hit = Object.entries(this.st.security ?? {}).find(([, s]) => s.emailVerified && s.email === e);
+    if (!hit) return {}; // like the real one: no hint whether the email has an account
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    this.codes.set(e, { uid: hit[0], code, exp: Date.now() + LOGIN_CODE_TTL_MS });
+    return { demoCode: code };
+  }
+  isEmailLoginLink(_url: string) {
+    return false;
+  }
+  async pendingEmailLogin() {
+    return null;
+  }
+  async completeEmailLogin(): Promise<AppUser> {
+    throw new DataError('Email links are not sent in the demo — use the code shown on screen');
+  }
+  async createLoginCode(): Promise<{ code: string }> {
+    throw new DataError('Email links are not sent in the demo');
+  }
+  async redeemLoginCode(email: string, code: string) {
+    const e = normaliseEmail(email);
+    const c = this.codes.get(e);
+    if (!c || c.exp < Date.now() || c.code !== code.trim()) throw new DataError('That code is wrong or has expired. Ask for a new email link.');
+    this.codes.delete(e);
+    const user = this.userByUid(c.uid);
+    if (!user) throw new DataError('Account not found');
+    const s = this.sec(c.uid);
+    s.fails = 0;
+    return this.signInAs(user, 'email');
   }
   async signOut() {
     this.staff = null;

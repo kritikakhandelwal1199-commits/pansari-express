@@ -267,6 +267,9 @@ describe('Phase 6 · offers, ratings, notifications, devices', () => {
       await setDoc(doc(db, 'notifications/n4'), { audience: 'VENDOR', uid: null, vendorId: 'V1', storeId: null, role: null, title: 'Holi offer', atMs: 5 });
       await setDoc(doc(db, 'users/cust1/devices/' + 'a'.repeat(24)), { label: 'Chrome on Android', platform: 'web' });
       await setDoc(doc(db, 'push_tokens/t1'), { token: 'secret-token', uid: 'cust1' });
+      await setDoc(doc(db, 'auth_pins/cust1'), { hash: 'h', salt: 's', fails: 0 });
+      await setDoc(doc(db, 'auth_devices/cust1_' + 'a'.repeat(24)), { uid: 'cust1', secretHash: 'x' });
+      await setDoc(doc(db, 'auth_codes/abc'), { uid: 'cust1', codeHash: 'x' });
       await setDoc(doc(db, 'audit_logs/l1'), { action: 'auth.login', vendorId: 'V1', actorUid: 'staff1', at: Timestamp.now() });
       await setDoc(doc(db, 'audit_logs/l2'), { action: 'role.set', actorUid: 'admin1', at: Timestamp.now() });
     });
@@ -309,6 +312,12 @@ describe('Phase 6 · offers, ratings, notifications, devices', () => {
     await assertFails(getDocs(collection(ctx.customer('cust2'), 'users/cust1/devices')));
     await assertFails(getDoc(doc(ctx.customer(), 'push_tokens/t1')));
     await assertFails(getDoc(doc(ctx.superAdmin(), 'push_tokens/t1')));
+    // PIN hashes, device secrets and email-link codes: server only, even for the person and the super admin.
+    for (const path of ['auth_pins/cust1', 'auth_devices/cust1_' + 'a'.repeat(24), 'auth_codes/abc']) {
+      await assertFails(getDoc(doc(ctx.customer(), path)));
+      await assertFails(getDoc(doc(ctx.superAdmin(), path)));
+      await assertFails(setDoc(doc(ctx.customer(), path), { fails: 0 }));
+    }
     await assertSucceeds(getDocs(query(collection(ctx.seller(), 'audit_logs'), where('action', '==', 'auth.login'), where('vendorId', '==', 'V1'))));
     await assertFails(getDoc(doc(ctx.seller(), 'audit_logs/l2')));
     await assertFails(getDoc(doc(ctx.staff(['S1']), 'audit_logs/l1')));

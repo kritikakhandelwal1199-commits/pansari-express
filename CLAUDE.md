@@ -154,11 +154,28 @@ deploy.ps1/.cmd     Windows full deploy (Blaze): Firebase project, secrets, work
   (FCM_VAPID_KEY in ~/.pansari-<project>.env); Android push needs the GOOGLE_SERVICES_JSON repo secret (live APK);
   iOS push needs a paid Apple developer account (not available with a free Apple ID).
 
+## PIN sign-in (Dec 2026, "make cost as low as it can")
+- Sign-up = phone OTP (1 SMS) → email verified by link (verifyBeforeUpdateEmail, free) → 4-digit PIN. Every day = PIN
+  (no SMS). Forgot PIN / new device = email sign-in link (free) or OTP, then new PIN (or existing PIN to trust the device).
+- Rules: shared/ops/pin.ts (pinProblem, nextSetupStep, TrustedProfile). Server: functions/src/ops/pin.ts — pinStatus,
+  setPin, trustDevice, pinLogin, createLoginCode, redeemLoginCode; scrypt PIN hash in auth_pins, device secret hash in
+  auth_devices/{uid}_{deviceId}, email-link codes in auth_codes (all closed by rules). PIN works only with the device
+  secret the server issued to that browser/phone (kept in localStorage / AsyncStorage key px-trusted-v1); 5 wrong
+  PINs lock it. pinLogin / redeemLoginCode return createCustomToken → signInWithCustomToken (needs the runtime SA to
+  have Service Account Token Creator on itself — deploy-cloudshell.sh grants it, and turns on Email link sign-in via
+  the Identity Toolkit admin API + a daily Firestore backup, 7 days kept).
+- Email link opens web /auth/email/: same browser → continues to /login?setup=1; other browser/phone → shows a
+  6-digit code to type in the app (phone app never needs deep links).
+- Idle (staff 30 min) and "opened again after a break" now LOCK (sign out + PIN screen) instead of needing an OTP.
+  SessionGuard (web + phone) sends accounts missing email/PIN to /login?setup=1.
+- Demo: team accounts come ready (email verified, PIN 2580, browser trusted); new numbers go through the full flow;
+  email codes are shown on screen. seed-live-demo.mjs gives test logins a verified <key>.demo@example.com email.
+
 ## Run / verify
 ```bash
 npm ci
 npm run build -w @pansari/shared && npm run build -w @pansari/adapters
-npm test            # 177 tests (shared 109, adapters 13, worker 8, functions 7, web flows 40)
+npm test            # 183 tests (shared 112, adapters 13, worker 8, functions 7, web flows 43)
 npm run typecheck
 npm run dev -w @pansari/web     # NEXT_PUBLIC_DATA_MODE=demo by default; OTP 123456
 npm run test:rules              # needs Java; emulator download may be blocked in sandboxes

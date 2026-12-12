@@ -5,8 +5,9 @@
  *             (Firebase also limits on its side; these keep the app honest and the SMS bill small).
  *   Devices   each signed-in browser / phone registers itself (label, platform, push token, last active).
  *             The person can sign a device out, or sign out everywhere.
- *   Idle      staff screens (owner, picker, cashier, admin, compliance) sign out after 30 min without use,
- *             with a one-minute warning. Customers and riders stay signed in.
+ *   Idle      staff screens (owner, picker, cashier, admin, compliance) lock after 30 min without use,
+ *             with a one-minute warning, and open again with the PIN (no SMS). Customers and riders
+ *             stay signed in.
  */
 import type { Role } from '../roles.js';
 import { BRAND } from '../brand.js';
@@ -52,6 +53,15 @@ export function authErrorText(code: string | undefined, fallback: string): strin
       return 'No internet connection. Check your network and try again.';
     case 'auth/captcha-check-failed':
       return 'The human check failed. Try again.';
+    case 'auth/email-already-in-use':
+      return 'This email is already used by another account.';
+    case 'auth/invalid-email':
+      return 'Enter a valid email address.';
+    case 'auth/requires-recent-login':
+      return 'For safety, sign in again by OTP or email link first.';
+    case 'auth/invalid-action-code':
+    case 'auth/expired-action-code':
+      return 'This email link has expired or was already used. Ask for a new one.';
     case 'auth/user-disabled':
       return 'This account is switched off. Contact the shop.';
     default:

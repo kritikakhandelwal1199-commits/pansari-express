@@ -9,6 +9,9 @@ import { errMsg } from '@/lib/utils';
 import { authErrorText, OTP_MAX_WRONG, otpSendBlocked, resendWaitSeconds } from '@pansari/shared';
 import { markJustLoggedIn } from '@/components/engage';
 import { LangSwitch } from '@/components/lang';
+import { AccountSetup, EmailLogin, PinUnlock, setupStepFor } from '@/components/pin';
+import type { AppUser } from '@/lib/data/types';
+import type { SetupStep, TrustedProfile } from '@pansari/shared';
 
 const SENT_KEY = 'px-otp-sent';
 const sentLog = (phone: string): number[] => {
@@ -42,6 +45,59 @@ function LoginInner() {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const forShop = next.startsWith('/shop');
+  /** pin = trusted people on this device; phone = OTP; email = sign-in link; setup = email + PIN after sign-in. */
+  const [mode, setMode] = React.useState<'loading' | 'pin' | 'phone' | 'email' | 'setup'>('loading');
+  const [profiles, setProfiles] = React.useState<TrustedProfile[]>([]);
+  const [step, setStep] = React.useState<Exclude<SetupStep, null>>('email');
+  const [emailFor, setEmailFor] = React.useState<string | undefined>();
+  const wantsSetup = params.get('setup') === '1';
+  /** Came from "Forgot PIN": after verifying, always set a new PIN. */
+  const [forgot, setForgot] = React.useState(params.get('reset') === '1');
+
+  const loadProfiles = React.useCallback(async () => {
+    const list = await data.trustedProfiles();
+    setProfiles(list);
+    return list;
+  }, [data]);
+  React.useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const list = await loadProfiles();
+      if (!alive) return;
+      if (wantsSetup && user && !user.isAnonymous) {
+        try {
+          let s = await setupStepFor(data);
+          if (!alive) return;
+          if (forgot && (s === null || s === 'pin-trust')) s = 'pin-new';
+          if (s) {
+            setStep(s);
+            setMode('setup');
+            return;
+          }
+          router.replace(landing(user.role));
+          return;
+        } catch {
+          /* fall through to sign-in */
+        }
+      }
+      setMode((m) => (m === 'loading' ? (list.length && !user ? 'pin' : 'phone') : m));
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, wantsSetup, user?.uid]);
+
+  /** After OTP or email: finish setting up (email, PIN) before opening the app. */
+  async function finish(u: AppUser) {
+    markJustLoggedIn();
+    let s = await setupStepFor(data).catch(() => null);
+    if (forgot && (s === null || s === 'pin-trust')) s = 'pin-new';
+    if (s) {
+      setStep(s);
+      setMode('setup');
+    } else router.replace(landing(u.role));
+  }
   const all = data.demoAccounts?.() ?? [];
   const accounts = forShop ? [...all].sort((a, b) => Number(b.label.startsWith('Customer')) - Number(a.label.startsWith('Customer'))) : all;
 
@@ -93,8 +149,8 @@ function LoginInner() {
     setError(null);
     try {
       const u = await data.verifyOtp(vid, c);
-      markJustLoggedIn();
-      router.replace(landing(u.role));
+      setVid(null);
+      await finish(u);
     } catch (e) {
       setWrong((w) => w + 1);
       setError(authText(e));
@@ -108,8 +164,7 @@ function LoginInner() {
     try {
       const r = await data.sendOtp(p);
       const u = await data.verifyOtp(r.verificationId, '123456');
-      markJustLoggedIn();
-      router.replace(landing(u.role));
+      await finish(u);
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -123,60 +178,100 @@ function LoginInner() {
         <Brand sub={forShop ? 'Sign in to order — any mobile number works' : 'Sign in'} />
         <LangSwitch />
       </div>
+      {mode === 'loading' ? null : mode === 'setup' ? (
+        <AccountSetup
+          step={step}
+          onDone={() => {
+            void loadProfiles();
+            router.replace(landing(user?.role ?? 'customer'));
+          }}
+          onSessionEnded={(email) => {
+            setEmailFor(email);
+            setMode('email');
+          }}
+        />
+      ) : mode === 'pin' ? (
+        <PinUnlock
+          profiles={profiles}
+          onSignedIn={(u) => {
+            markJustLoggedIn();
+            router.replace(landing(u.role));
+          }}
+          onOtp={() => (setForgot(false), setMode('phone'))}
+          onEmail={() => (setForgot(false), setMode('email'))}
+          onForgot={(how) => (setForgot(true), setMode(how === 'otp' ? 'phone' : 'email'))}
+          onChanged={() => void loadProfiles().then((l) => !l.length && setMode('phone'))}
+        />
+      ) : mode === 'email' ? (
+        <EmailLogin initialEmail={emailFor} reset={forgot} onSignedIn={(u) => void finish(u)} onBack={() => setMode(profiles.length ? 'pin' : 'phone')} />
+      ) : (
+        <>
       {user ? (
-        <Card className="flex items-center justify-between gap-3">
-          <div className="text-sm">
-            Signed in as <b>{user.displayName ?? user.phone}</b> ({user.role.replace('_', ' ')})
-          </div>
-          <Button variant="outline" size="sm" onClick={() => data.signOut()}>
-            <LogOut className="size-4" /> Sign out
-          </Button>
-        </Card>
-      ) : null}
-      <Card className="grid gap-4">
-        {!vid ? (
-          <form
-            className="grid gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-          >
-            <Field label="Mobile number" hint="We will send a 6-digit OTP.">
-              <Input inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
-            </Field>
-            <Button type="submit" size="lg" disabled={busy || phone.replace(/\D/g, '').length < 10}>
-              {busy ? <Loader2 className="size-5 animate-spin" /> : <Smartphone className="size-5" />} Send OTP
-            </Button>
-          </form>
-        ) : (
-          <form
-            className="grid gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void verify();
-            }}
-          >
-            <Field label={`OTP sent to ${e164(phone)}`}>
-              <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus />
-            </Field>
-            <Button type="submit" size="lg" disabled={busy || code.length !== 6}>
-              {busy ? <Loader2 className="size-5 animate-spin" /> : null} Verify and continue
-            </Button>
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <button type="button" className="font-semibold text-muted underline" onClick={() => setVid(null)}>
-                Use a different number
-              </button>
-              <button type="button" className="font-semibold text-kum underline disabled:text-muted disabled:no-underline" disabled={busy || wait > 0} onClick={() => void send(phone)}>
-                {wait > 0 ? <span className="num">Resend code in {wait} s</span> : 'Resend code'}
-              </button>
+          <Card className="flex items-center justify-between gap-3">
+            <div className="text-sm">
+              Signed in as <b>{user.displayName ?? user.phone}</b> ({user.role.replace('_', ' ')})
             </div>
-          </form>
-        )}
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
-      </Card>
+            <Button variant="outline" size="sm" onClick={() => data.signOut()}>
+              <LogOut className="size-4" /> Sign out
+            </Button>
+          </Card>
+        ) : null}
+        <Card className="grid gap-4">
+          {!vid ? (
+            <form
+              className="grid gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              <Field label="Mobile number" hint="New here? We send one OTP, then you verify your email and set a PIN.">
+                <Input inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
+              </Field>
+              <Button type="submit" size="lg" disabled={busy || phone.replace(/\D/g, '').length < 10}>
+                {busy ? <Loader2 className="size-5 animate-spin" /> : <Smartphone className="size-5" />} Send OTP
+              </Button>
+            </form>
+          ) : (
+            <form
+              className="grid gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void verify();
+              }}
+            >
+              <Field label={`OTP sent to ${e164(phone)}`}>
+                <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus />
+              </Field>
+              <Button type="submit" size="lg" disabled={busy || code.length !== 6}>
+                {busy ? <Loader2 className="size-5 animate-spin" /> : null} Verify and continue
+              </Button>
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <button type="button" className="font-semibold text-muted underline" onClick={() => setVid(null)}>
+                  Use a different number
+                </button>
+                <button type="button" className="font-semibold text-kum underline disabled:text-muted disabled:no-underline" disabled={busy || wait > 0} onClick={() => void send(phone)}>
+                  {wait > 0 ? <span className="num">Resend code in {wait} s</span> : 'Resend code'}
+                </button>
+              </div>
+            </form>
+          )}
+          {error ? <ErrorNote>{error}</ErrorNote> : null}
+        </Card>
+          <div className="flex flex-wrap justify-center gap-x-4 text-sm">
+            <button type="button" className="font-semibold text-kum underline" onClick={() => setMode('email')}>
+              Sign in with an email link (free)
+            </button>
+            {profiles.length ? (
+              <button type="button" className="font-semibold text-kum underline" onClick={() => setMode('pin')}>
+                Use my PIN
+              </button>
+            ) : null}
+          </div>
+        </>
+      )}
 
-      {accounts.length ? (
+      {accounts.length && (mode === 'phone' || mode === 'pin') ? (
         <section className="grid gap-2">
           <h2 className="text-sm font-bold text-muted">Demo accounts — one tap</h2>
           {accounts.map((a) => (

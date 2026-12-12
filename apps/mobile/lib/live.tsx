@@ -91,7 +91,10 @@ export function RecaptchaHost() {
 
 /* ------------------------------------------------------------------ client */
 
-export function createLiveClient(): FirebaseDataClient {
+/** Where the email sign-in link lands (web page that shows a code for the app). */
+export const EMAIL_LINK_URL = WEB_URL ? `${WEB_URL}/auth/email/` : '';
+
+export function createLiveClient(kv?: Storage): FirebaseDataClient {
   const env = process.env;
   const getRnPersistence = (FirebaseAuth as unknown as { getReactNativePersistence?: (s: typeof AsyncStorage) => FirebaseAuth.Persistence }).getReactNativePersistence;
   return new FirebaseDataClient({
@@ -108,5 +111,6 @@ export function createLiveClient(): FirebaseDataClient {
     paymentsMode: process.env.EXPO_PUBLIC_PAYMENTS_MODE === 'mock' ? 'mock' : process.env.EXPO_PUBLIC_PAYMENTS_MODE === 'razorpay' ? 'razorpay' : 'off',
     makeAuth: (app: FirebaseApp): Auth => (getRnPersistence ? FirebaseAuth.initializeAuth(app, { persistence: getRnPersistence(AsyncStorage) }) : FirebaseAuth.getAuth(app)),
     verifier: () => verifier,
+    kv,
   });
 }

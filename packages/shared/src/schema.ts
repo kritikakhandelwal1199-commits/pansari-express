@@ -61,6 +61,12 @@ export const COL = {
   devices: 'devices',
   /** push_tokens/{token-hash} — where to send push messages (uid, role, vendor, stores). Server-only. */
   pushTokens: 'push_tokens',
+  /** auth_pins/{uid} — PIN hash + wrong-try count. Server only. */
+  authPins: 'auth_pins',
+  /** auth_devices/{uid}_{deviceId} — device secrets for PIN sign-in. Server only. */
+  authDevices: 'auth_devices',
+  /** auth_codes/{sha256(email)} — one-time code from an email-link sign-in to the phone app. Server only. */
+  authCodes: 'auth_codes',
   /** returns/{id} — customer return requests on delivered orders. Server-written. */
   returns: 'returns',
   /** credit_notes/{id} — GST credit notes for approved returns. Server-written. */

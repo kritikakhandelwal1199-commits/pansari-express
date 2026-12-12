@@ -6,7 +6,7 @@
 import * as React from 'react';
 import { AppState, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/text';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { Bell, Star, X } from 'lucide-react-native';
 import {
   BAD_TAGS,
@@ -15,6 +15,7 @@ import {
   FESTIVAL_THEMES,
   GOOD_TAGS,
   idleSignOutApplies,
+  nextSetupStep,
   idleState,
   markPopupSeen,
   newDeviceId,
@@ -90,6 +91,19 @@ export const touchedNow = () => {
   lastActivity.at = Date.now();
 };
 
+/** This phone's device id (kept in app storage). */
+export function deviceIdFrom(storage: Storage): string {
+  let id = storage.getItem('px-device') ?? '';
+  if (!/^[a-f0-9]{24}$/.test(id)) {
+    id = newDeviceId();
+    storage.setItem('px-device', id);
+  }
+  return id;
+}
+export const appPlatform = (): 'web' | 'android' | 'ios' => (Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'web');
+export const appDeviceLabel = () => (appPlatform() === 'web' ? deviceLabel(typeof navigator !== 'undefined' ? navigator.userAgent : '') : deviceLabel('', appPlatform() as 'android' | 'ios'));
+const ACTIVE_KEY = 'px-active-until';
+
 export function SessionGuard() {
   const { client, user, storage } = useData();
   const [warn, setWarn] = React.useState<number | null>(null);
@@ -97,11 +111,7 @@ export function SessionGuard() {
   React.useEffect(() => {
     if (!user || user.isAnonymous) return;
     let alive = true;
-    let id = storage.getItem('px-device') ?? '';
-    if (!/^[a-f0-9]{24}$/.test(id)) {
-      id = newDeviceId();
-      storage.setItem('px-device', id);
-    }
+    const id = deviceIdFrom(storage);
     const platform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'web';
     const check = async (first: boolean) => {
       const isLogin = first && justLoggedIn;
@@ -127,18 +137,42 @@ export function SessionGuard() {
     };
   }, [client, user, storage]);
 
+  // Accounts that still need an email or a PIN finish setting up first.
+  const path = usePathname();
+  const onLogin = path.startsWith('/login');
+  React.useEffect(() => {
+    if (!user || user.isAnonymous || onLogin) return;
+    let alive = true;
+    void client
+      .securityStatus(deviceIdFrom(storage))
+      .then((s) => alive && nextSetupStep(s) && router.push('/login?setup=1'))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [client, user?.uid, storage, onLogin]);
+
+  /** Lock = sign out here; the sign-in screen opens with the PIN (no SMS). */
+  const lock = React.useCallback(async () => {
+    setWarn(null);
+    await client.signOut();
+    router.replace('/login');
+  }, [client]);
+
   React.useEffect(() => {
     if (!user || !idleSignOutApplies(user.role)) return;
     lastActivity.at = Date.now();
+    // Opened again after a long break: ask for the PIN first (only if this person has one here).
+    const until = Number(storage.getItem(ACTIVE_KEY) ?? 0);
+    if (until && until < Date.now()) void client.trustedProfiles().then((l) => l.some((p) => p.uid === user.uid) && void lock());
     const t = setInterval(() => {
+      storage.setItem(ACTIVE_KEY, String(lastActivity.at + STAFF_IDLE_MINUTES * 60_000));
       const s = idleState(lastActivity.at, Date.now());
-      if (s.expired) {
-        setWarn(null);
-        void client.signOut().then(() => router.replace('/login'));
-      } else setWarn(s.warn ? s.secondsLeft : null);
+      if (s.expired) void lock();
+      else setWarn(s.warn ? s.secondsLeft : null);
     }, 1000);
     return () => clearInterval(t);
-  }, [client, user]);
+  }, [client, user, storage, lock]);
 
   if (warn === null) return null;
   return (
@@ -146,8 +180,8 @@ export function SessionGuard() {
       <View className="flex-1 items-center justify-center bg-black/50 p-6">
         <Card className="w-full gap-3">
           <Text className="text-lg font-bold text-ink">Still there?</Text>
-          <Text className="text-sm text-muted">Staff screens sign out after {STAFF_IDLE_MINUTES} minutes without use. Signing out in {warn} s.</Text>
-          <Button title="Stay signed in" onPress={() => (touchedNow(), setWarn(null))} />
+          <Text className="text-sm text-muted">Staff screens lock after {STAFF_IDLE_MINUTES} minutes without use; your PIN opens them again. Locking in {warn} s.</Text>
+          <Button title="Keep working" onPress={() => (touchedNow(), setWarn(null))} />
         </Card>
       </View>
     </Modal>

@@ -43,6 +43,7 @@ import {
 } from '@pansari/shared';
 import { adminAuth, db, writeAudit } from '../lib/admin.js';
 import { caller, id, requireOperator, str, type Caller } from '../lib/model.js';
+import { revokePinDevice } from './pin.js';
 
 export function phase6Err(e: unknown): never {
   if (e instanceof PromoError || e instanceof FeedbackError || e instanceof DeliveryError) throw new HttpsError('failed-precondition', e.message, { code: e.code });
@@ -361,6 +362,7 @@ export const registerDevice = onCall(async (req) => {
 });
 
 async function dropDevice(uid: string, deviceId: string) {
+  await revokePinDevice(uid, deviceId);
   await db.collection(COL.users).doc(uid).collection(COL.devices).doc(deviceId).set({ revokedMs: Date.now(), hasPush: false }, { merge: true });
   const toks = await db.collection(COL.pushTokens).where('uid', '==', uid).where('deviceId', '==', deviceId).get();
   await Promise.all(toks.docs.map((t) => t.ref.delete()));
@@ -372,6 +374,7 @@ export const signOutDevice = onCall(async (req) => {
   if (req.data?.all === true) {
     const devs = await db.collection(COL.users).doc(c.uid).collection(COL.devices).get();
     await Promise.all(devs.docs.map((d) => dropDevice(c.uid, d.id)));
+    await revokePinDevice(c.uid, null);
     // Ends every session: refresh tokens stop working; ID tokens expire within the hour.
     await adminAuth.revokeRefreshTokens(c.uid);
     await writeAudit({ actorUid: c.uid, actorRole: c.role as 'seller', action: 'auth.signed_out_everywhere', target: { collection: COL.users, id: c.uid }, vendorId: c.claims.vendorId ?? null });

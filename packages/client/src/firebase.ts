@@ -11,8 +11,14 @@ import { initializeApp, getApps, type FirebaseApp, type FirebaseOptions } from '
 import {
   connectAuthEmulator,
   getAuth,
+  isSignInWithEmailLink,
   linkWithPhoneNumber,
   onIdTokenChanged,
+  reload,
+  sendSignInLinkToEmail,
+  signInWithCustomToken,
+  signInWithEmailLink,
+  verifyBeforeUpdateEmail,
   RecaptchaVerifier,
   signInAnonymously,
   signInWithPhoneNumber,
@@ -43,9 +49,9 @@ import {
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 import { connectStorageEmulator, getDownloadURL, getStorage, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
-import { deliveredAtMs, type ReturnStatus, bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix } from '@pansari/shared';
+import { deliveredAtMs, type ReturnStatus, bestSale, salePriceOf, liveBanners, NOTIF_KEEP_DAYS, type Banner, type Coupon, type SaleEvent, type Notif, type DeviceInfo, type StoreHours, buildPickList, shelfPrice, COL, JAIPUR_MAX_DELIVERY_METERS, inventoryDocId, isRole, isValidPincode, kycFileName, randomId, RIDER_KYC_DOCS, TEMP_CART_TTL_SECONDS, VENDOR_KYC_DOCS, type BatchState, type HsnInput, type InvoiceComputation, type KycStatus, type OrderStatus, type PlannedLine, type RiderVehicle, type ZoneInput, validateHygiene, validPing, type PayoutMethod, type RiderFix, maskPhone, normaliseEmail, pinProblem, upsertProfile, validDeviceSecret, validEmail, type SecurityStatus, type TrustedProfile } from '@pansari/shared';
 import { LocalGeoProvider } from '@pansari/adapters';
-import type { IntegrationStatus, PaymentSession, PayoutDestination, AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, PnlReport, SupplierInput, ExpenseInput, PoStatus, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow } from './types';
+import type { IntegrationStatus, PaymentSession, PayoutDestination, AttendanceRow, SupplierRow, PurchaseOrderInput, PurchaseOrderRow, PoReceiveInput, SupplierBillInput, SupplierBillRow, SupplierPaymentInput, SupplierPaymentRow, ExpenseRow, PnlReport, SupplierInput, ExpenseInput, PoStatus, RewardsSummary, RepeatOrderInput, RepeatOrderRow, ReturnRow, ReturnRequestInput, ReturnDecisionInput, CreditNoteRow, CartQuote, ShopPromos, PromoBundle, PromoKind, RatingRow, LoginRow, DeviceRegistration, BannerInput, CouponInput, SaleEventInput, RatingInput, Address, AddressInput, AdjustInput, AppUser, CustomerProfile, DataClient, DeliveryCheck, GuestCart, HsnRow, InventoryRow, InvoiceRow, InwardInput, KhataAccountInput, KhataAccountRow, KhataEntryRow, LedgerRow, OrderRow, PlaceOrderInput, ProductInfo, ProductInput, SaleInput, SaleResult, StoreInfo, TicketInput, TicketRow, WalletTxn, AuditRow, KycDocRow, KycUploadInput, PickTask, RecallInput, RecallResult, RecallRow, RiderCashRow, PayoutRow, HygieneInput, HygieneRow, PhotoInput, RiderProfile, RoleInput, UserRow, ZoneRow, PinInput } from './types';
 import { DataError } from './types';
 
 export interface FirebaseClientConfig {
@@ -62,6 +68,42 @@ export interface FirebaseClientConfig {
    */
   makeAuth?: (app: FirebaseApp) => Auth;
   verifier?: (auth: Auth) => ApplicationVerifier;
+  /** Where PIN-device secrets are kept (phone app: AsyncStorage). Default: localStorage. */
+  kv?: KeyValueStore;
+}
+
+export interface KeyValueStore {
+  getItem(k: string): Promise<string | null> | string | null;
+  setItem(k: string, v: string): Promise<void> | void;
+  removeItem(k: string): Promise<void> | void;
+}
+
+const TRUSTED_KEY = 'px-trusted-v1';
+const EMAIL_LINK_KEY = 'px-email-login';
+
+function defaultKv(): KeyValueStore {
+  const mem = new Map<string, string>();
+  const ls = (): Storage | null => {
+    try {
+      return typeof localStorage === 'undefined' ? null : localStorage;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    getItem: (k) => ls()?.getItem(k) ?? mem.get(k) ?? null,
+    setItem: (k, v) => (ls() ? ls()!.setItem(k, v) : void mem.set(k, v)),
+    removeItem: (k) => (ls() ? ls()!.removeItem(k) : void mem.delete(k)),
+  };
+}
+
+/** Plain words for the PIN functions' short error codes. */
+function pinError(e: unknown): never {
+  const m = (e as { message?: string })?.message ?? '';
+  if (m.includes('PIN_LOCKED')) throw new DataError('Too many wrong PINs. Tap "Forgot PIN" and verify by email or OTP.', 'PIN_LOCKED');
+  if (m.includes('DEVICE_NOT_TRUSTED')) throw new DataError('This device is no longer trusted. Sign in with email or OTP.', 'DEVICE_NOT_TRUSTED');
+  if (e instanceof DataError) throw e;
+  fnError(e);
 }
 
 interface Ctx {
@@ -100,6 +142,7 @@ async function toAppUser(u: User, force = false): Promise<AppUser> {
   return {
     uid: u.uid,
     phone: u.phoneNumber,
+    email: u.email,
     displayName: u.displayName,
     role,
     vendorId: typeof c.vendorId === 'string' ? c.vendorId : undefined,
@@ -282,6 +325,130 @@ export class FirebaseDataClient implements DataClient {
   }
   signOut() {
     return signOut(this.staff.auth);
+  }
+
+  /* ---------------------------------------------- PIN sign-in */
+  private get kv() {
+    return this.cfg.kv ?? (this._kv ??= defaultKv());
+  }
+  private _kv?: KeyValueStore;
+  async trustedProfiles(): Promise<TrustedProfile[]> {
+    try {
+      const raw = await this.kv.getItem(TRUSTED_KEY);
+      const list = raw ? (JSON.parse(raw) as TrustedProfile[]) : [];
+      return Array.isArray(list) ? list.filter((p) => p && typeof p.uid === 'string' && validDeviceSecret(p.deviceSecret)) : [];
+    } catch {
+      return [];
+    }
+  }
+  private async keepProfile(secret: string) {
+    const u = this.staff.auth.currentUser;
+    if (!u) return;
+    const me = await toAppUser(u, true);
+    const list = upsertProfile(await this.trustedProfiles(), { uid: u.uid, name: u.displayName, phoneMasked: maskPhone(u.phoneNumber), role: me.role, deviceSecret: secret, addedMs: Date.now() });
+    await this.kv.setItem(TRUSTED_KEY, JSON.stringify(list));
+  }
+  async forgetProfile(uid: string) {
+    await this.kv.setItem(TRUSTED_KEY, JSON.stringify((await this.trustedProfiles()).filter((p) => p.uid !== uid)));
+  }
+  async securityStatus(deviceId: string): Promise<SecurityStatus> {
+    const u = this.staff.auth.currentUser;
+    if (!u || u.isAnonymous) throw new DataError('Sign in first', 'UNAUTHENTICATED');
+    const r = await this.call<{ deviceId: string }, { hasPin: boolean; pinLocked: boolean; deviceTrusted: boolean }>(this.staff, 'pinStatus')({ deviceId });
+    const local = (await this.trustedProfiles()).some((p) => p.uid === u.uid);
+    return { phone: u.phoneNumber, email: u.email, emailVerified: u.emailVerified, hasPin: r.hasPin, pinLocked: r.pinLocked, deviceTrusted: r.deviceTrusted && local };
+  }
+  async sendEmailVerification(email: string) {
+    const u = this.staff.auth.currentUser;
+    if (!u) throw new DataError('Sign in first', 'UNAUTHENTICATED');
+    if (!validEmail(email)) throw new DataError('Enter a valid email address');
+    try {
+      await verifyBeforeUpdateEmail(u, normaliseEmail(email));
+    } catch (e) {
+      fnError(e);
+    }
+  }
+  async refreshEmailVerified() {
+    const u = this.staff.auth.currentUser;
+    if (!u) throw new DataError('Sign in again', 'SESSION_ENDED');
+    try {
+      await reload(u);
+      await u.getIdToken(true);
+    } catch (e) {
+      const code = (e as { code?: string })?.code ?? '';
+      if (code === 'auth/user-token-expired' || code === 'auth/requires-recent-login' || code === 'auth/user-not-found') {
+        await signOut(this.staff.auth).catch(() => {});
+        throw new DataError('Your email is verified. Sign in once more with a link sent to it.', 'SESSION_ENDED');
+      }
+      fnError(e);
+    }
+    this.me = await toAppUser(u, true);
+    return !!u.email && u.emailVerified;
+  }
+  async savePin(input: PinInput) {
+    const bad = pinProblem(input.pin);
+    if (bad) throw new DataError(bad);
+    const u = this.staff.auth.currentUser;
+    if (u) await u.getIdToken(true);
+    try {
+      const name = input.mode === 'trust' ? 'trustDevice' : 'setPin';
+      const r = await this.call<Omit<PinInput, 'mode'>, { deviceSecret: string }>(this.staff, name)({ pin: input.pin, currentPin: input.currentPin, deviceId: input.deviceId, label: input.label, platform: input.platform });
+      await this.keepProfile(r.deviceSecret);
+    } catch (e) {
+      pinError(e);
+    }
+  }
+  async pinLogin(uid: string, deviceId: string, pin: string) {
+    const p = (await this.trustedProfiles()).find((x) => x.uid === uid);
+    if (!p) throw new DataError('This device is no longer trusted. Sign in with email or OTP.', 'DEVICE_NOT_TRUSTED');
+    try {
+      const r = await this.call<{ uid: string; deviceId: string; deviceSecret: string; pin: string }, { token: string }>(this.staff, 'pinLogin')({ uid, deviceId, deviceSecret: p.deviceSecret, pin });
+      const cred = await signInWithCustomToken(this.staff.auth, r.token);
+      this.me = await toAppUser(cred.user, true);
+      return this.me;
+    } catch (e) {
+      if ((e as { message?: string })?.message?.includes('DEVICE_NOT_TRUSTED')) await this.forgetProfile(uid);
+      pinError(e);
+    }
+  }
+  async sendEmailLoginLink(email: string, returnUrl: string) {
+    if (!validEmail(email)) throw new DataError('Enter a valid email address');
+    try {
+      await sendSignInLinkToEmail(this.staff.auth, normaliseEmail(email), { url: returnUrl, handleCodeInApp: true });
+      await this.kv.setItem(EMAIL_LINK_KEY, normaliseEmail(email));
+      return {};
+    } catch (e) {
+      fnError(e);
+    }
+  }
+  isEmailLoginLink(url: string) {
+    return isSignInWithEmailLink(this.staff.auth, url);
+  }
+  async pendingEmailLogin() {
+    return (await this.kv.getItem(EMAIL_LINK_KEY)) || null;
+  }
+  async completeEmailLogin(url: string, email: string) {
+    try {
+      const cred = await signInWithEmailLink(this.staff.auth, normaliseEmail(email), url);
+      await this.kv.removeItem(EMAIL_LINK_KEY);
+      this.me = await toAppUser(cred.user, true);
+      return this.me;
+    } catch (e) {
+      fnError(e);
+    }
+  }
+  async createLoginCode() {
+    return this.call<Record<string, never>, { code: string }>(this.staff, 'createLoginCode')({});
+  }
+  async redeemLoginCode(email: string, code: string) {
+    const r = await this.call<{ email: string; code: string }, { token: string }>(this.staff, 'redeemLoginCode')({ email: normaliseEmail(email), code });
+    try {
+      const cred = await signInWithCustomToken(this.staff.auth, r.token);
+      this.me = await toAppUser(cred.user, true);
+      return this.me;
+    } catch (e) {
+      fnError(e);
+    }
   }
 
   async bootstrap() {

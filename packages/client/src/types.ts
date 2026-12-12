@@ -7,11 +7,21 @@
  * Two independent sessions exist side by side: the staff session (seller portal + POS)
  * and the walk-in guest session (store QR storefront).
  */
-import type { ExpenseCategory, ExpenseInput, PnlReport, PoLine, PoLineInput, PoStatus, ReceiveLineInput, SupplierInput, SupplierPayMethod, RepeatEvery, RepeatPayment, ReturnItemInput, ReturnLine, ReturnStatus, Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix } from '@pansari/shared';
+import type { ExpenseCategory, ExpenseInput, PnlReport, PoLine, PoLineInput, PoStatus, ReceiveLineInput, SupplierInput, SupplierPayMethod, RepeatEvery, RepeatPayment, ReturnItemInput, ReturnLine, ReturnStatus, Banner, BannerInput, Coupon, CouponInput, DeviceInfo, Notif, RatingInput, SaleEvent, SaleInput as SaleEventInput, Slot, StoreHours, BatchState, ComplianceStatus, GstSlab, HsnInput, InvoiceComputation, KycDocType, KycStatus, OnlinePaymentMethod, OrderStatus, PaymentMethod, PaymentStatus, PickLine, RiderVehicle, Role, SalesChannel, StockMovement, StoreType, TaxType, TicketCategory, Uqc, ZoneInput, HygieneAnswer, HygieneKind, PayoutMethod, RiderFix, SecurityStatus, TrustedProfile } from '@pansari/shared';
+
+export interface PinInput {
+  mode: 'new' | 'trust' | 'change';
+  pin: string;
+  currentPin?: string;
+  deviceId: string;
+  label: string;
+  platform: 'web' | 'android' | 'ios';
+}
 
 export interface AppUser {
   uid: string;
   phone: string | null;
+  email?: string | null;
   displayName: string | null;
   role: Role | 'anonymous';
   vendorId?: string;
@@ -669,6 +679,30 @@ export interface DataClient {
   verifyOtp(verificationId: string, code: string): Promise<AppUser>;
   signOut(): Promise<void>;
   demoAccounts?(): { label: string; phone: string; note: string }[];
+
+  /* PIN sign-in (rules in @pansari/shared ops/pin.ts). Sign-up = OTP + verified email + PIN. */
+  /** Signed in: what is still missing (email, PIN, this device). */
+  securityStatus(deviceId: string): Promise<SecurityStatus>;
+  /** Sends a verification link to this email; the email is saved once the person opens it. */
+  sendEmailVerification(email: string): Promise<void>;
+  /** After the person opened the link. Throws code SESSION_ENDED if they must sign in again. */
+  refreshEmailVerified(): Promise<boolean>;
+  /** new = first / forgotten PIN (fresh OTP or email sign-in); trust = existing PIN on a new device; change = from a PIN session. */
+  savePin(input: PinInput): Promise<void>;
+  /** People trusted on this device, newest first. */
+  trustedProfiles(): Promise<TrustedProfile[]>;
+  forgetProfile(uid: string): Promise<void>;
+  pinLogin(uid: string, deviceId: string, pin: string): Promise<AppUser>;
+  /** Free sign-in link by email (forgot PIN / new device). Demo returns the code it would show. */
+  sendEmailLoginLink(email: string, returnUrl: string): Promise<{ demoCode?: string }>;
+  isEmailLoginLink(url: string): boolean;
+  /** The email this browser asked a link for, if any (so the person need not type it again). */
+  pendingEmailLogin(): Promise<string | null>;
+  /** Web page the email link opens: signs in here. */
+  completeEmailLogin(url: string, email: string): Promise<AppUser>;
+  /** After completeEmailLogin in a browser: a 6-digit code to type into the phone app. */
+  createLoginCode(): Promise<{ code: string }>;
+  redeemLoginCode(email: string, code: string): Promise<AppUser>;
   resetDemo?(): void;
   /** Firebase only: one-time setup that makes the configured phone the shop owner and loads the sample shop. */
   bootstrap?(): Promise<{ stores: number; products: number }>;

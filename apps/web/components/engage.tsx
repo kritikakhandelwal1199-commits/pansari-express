@@ -7,7 +7,7 @@
  */
 import * as React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Bell, BellRing, Check, ChevronRight, Laptop, Loader2, LogOut, Smartphone, Star, Ticket } from 'lucide-react';
 import {
   BAD_TAGS,
@@ -16,6 +16,7 @@ import {
   FESTIVAL_THEMES,
   GOOD_TAGS,
   idleSignOutApplies,
+  nextSetupStep,
   idleState,
   markPopupSeen,
   newDeviceId,
@@ -370,6 +371,7 @@ export function NotificationBell({ className, tone = 'plain' }: { className?: st
 
 const DEVICE_KEY = 'px-device';
 const JUST_LOGGED_IN = 'px-just-logged-in';
+const ACTIVE_KEY = 'px-active-until';
 
 export function deviceId(): string {
   let id = lsGet<string>(DEVICE_KEY, '');
@@ -400,6 +402,52 @@ export function SessionGuard() {
   const toast = useToast();
   const [warn, setWarn] = React.useState<number | null>(null);
   const last = React.useRef(Date.now());
+  const router = useRouter();
+  const path = usePathname() ?? '/';
+  const onAuthPage = path.startsWith('/login') || path.startsWith('/auth');
+  const here = () => `${window.location.pathname.replace(process.env.NEXT_PUBLIC_BASE_PATH || '', '')}${window.location.search}`;
+
+  /** Lock = sign out on this device; the login screen opens again with the PIN (no SMS). */
+  const lock = React.useCallback(
+    async (why: string) => {
+      setWarn(null);
+      await data.signOut();
+      toast({ tone: 'info', text: why });
+      router.replace(`/login?next=${encodeURIComponent(here())}`);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, router, toast],
+  );
+
+  // Accounts that still need an email or a PIN finish setting up first.
+  React.useEffect(() => {
+    if (!user || user.isAnonymous || onAuthPage) return;
+    let alive = true;
+    void data
+      .securityStatus(deviceId())
+      .then((s) => {
+        if (alive && nextSetupStep(s)) router.replace(`/login?setup=1&next=${encodeURIComponent(here())}`);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, user?.uid, onAuthPage]);
+
+  // Staff screens opened again after a long break (browser closed, next morning) ask for the PIN first.
+  React.useEffect(() => {
+    if (!user || !idleSignOutApplies(user.role) || onAuthPage) return;
+    const until = lsGet<number>(ACTIVE_KEY, 0);
+    lsSet(ACTIVE_KEY, Date.now() + STAFF_IDLE_MINUTES * 60_000);
+    if (until && until < Date.now()) {
+      // Only when this person can open again with a PIN here (never strand someone without one).
+      void data.trustedProfiles().then((l) => {
+        if (l.some((p) => p.uid === user.uid)) void lock('Locked — enter your PIN to continue');
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
 
   React.useEffect(() => {
     if (!user || user.isAnonymous) return;
@@ -437,6 +485,7 @@ export function SessionGuard() {
       if (now - lastMark > 1000) {
         lastMark = now;
         last.current = now;
+        lsSet(ACTIVE_KEY, now + STAFF_IDLE_MINUTES * 60_000);
         setWarn(null);
       }
     };
@@ -444,17 +493,14 @@ export function SessionGuard() {
     evs.forEach((e) => window.addEventListener(e, bump, { passive: true }));
     const t = setInterval(() => {
       const s = idleState(last.current, Date.now());
-      if (s.expired) {
-        setWarn(null);
-        void data.signOut();
-        toast({ tone: 'info', text: `Signed out after ${STAFF_IDLE_MINUTES} minutes without use` });
-      } else setWarn(s.warn ? s.secondsLeft : null);
+      if (s.expired) void lock(`Locked after ${STAFF_IDLE_MINUTES} minutes without use — enter your PIN`);
+      else setWarn(s.warn ? s.secondsLeft : null);
     }, 1000);
     return () => {
       evs.forEach((e) => window.removeEventListener(e, bump));
       clearInterval(t);
     };
-  }, [data, user, toast]);
+  }, [data, user, toast, lock]);
 
   React.useEffect(() => {
     const on = (e: Event) => {
@@ -468,12 +514,12 @@ export function SessionGuard() {
   if (warn === null) return null;
   return (
     <Dialog open onOpenChange={() => (last.current = Date.now(), setWarn(null))}>
-      <DialogContent title="Still there?" description={`For safety, staff screens sign out after ${STAFF_IDLE_MINUTES} minutes without use.`}>
-        <p className="num text-lg font-bold">Signing out in {warn} s</p>
+      <DialogContent title="Still there?" description={`For safety, staff screens lock after ${STAFF_IDLE_MINUTES} minutes without use. Your PIN opens them again.`}>
+        <p className="num text-lg font-bold">Locking in {warn} s</p>
         <div className="flex gap-2">
-          <Button onClick={() => ((last.current = Date.now()), setWarn(null))}>Stay signed in</Button>
-          <Button variant="outline" onClick={() => void data.signOut()}>
-            <LogOut className="size-4" /> Sign out now
+          <Button onClick={() => ((last.current = Date.now()), setWarn(null))}>Keep working</Button>
+          <Button variant="outline" onClick={() => void lock('Locked')}>
+            <LogOut className="size-4" /> Lock now
           </Button>
         </div>
       </DialogContent>
