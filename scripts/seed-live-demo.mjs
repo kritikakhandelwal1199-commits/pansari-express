@@ -10,7 +10,7 @@
  *    every stage (rider + store delivery, COD cash hand-in, rider payout, wallet refund), a support
  *    ticket, stock inward, hygiene checks and rider KYC uploads — so every number is genuine.
  *
- *   --remove-demo      remove ALL demo test numbers and demo roles (run before going live with real users)
+ *   --remove-demo      remove ALL demo test numbers and demo roles (logins only; clean-live-demo.mjs also clears the demo data)
  * Safe to re-run: the business flows run once (platform_config/demo_seed marks them done).
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -18,6 +18,7 @@ import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import { DEMO_CODE, DEMO_TEAM, updateTestNumbers } from './demo-team.mjs';
 import { COL, DEMO_HSN, DEMO_PRODUCTS, DEMO_STORES, DEMO_VENDOR, DEMO_ZONES, deriveInventory, expandBatches, inventoryDocId, gstinCheckChar, HYGIENE_QUESTIONS } from '@pansari/shared';
 
 const PROJECT = 'pansari-express';
@@ -27,21 +28,12 @@ const BUCKET = 'pansari-express.firebasestorage.app';
 const stateFile = `${process.env.HOME}/.pansari-${PROJECT}.env`;
 const OWNER_PHONE = process.env.OWNER_PHONE || (existsSync(stateFile) ? (readFileSync(stateFile, 'utf8').match(/^OWNER_PHONE=(.+)$/m)?.[1] ?? '') : '').trim();
 if (!/^\+91[6-9]\d{9}$/.test(OWNER_PHONE)) throw new Error('Set OWNER_PHONE=+91XXXXXXXXXX (or run deploy-cloudshell.sh once with the owner phone)');
-const CODE = '123456';
+const CODE = DEMO_CODE;
 const env = Object.fromEntries(readFileSync('apps/web/.env.production', 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 const API_KEY = env.NEXT_PUBLIC_FIREBASE_API_KEY;
 if (!API_KEY) throw new Error('apps/web/.env.production is missing — run scripts/deploy-cloudshell.sh first');
 
-const TEAM = [
-  { key: 'owner', phone: '+919999900001', name: 'Ramesh Agarwal (shop owner)', role: 'seller', vendorId: 'V1', storeIds: [] },
-  { key: 'picker', phone: '+919999900002', name: 'Sunita (picker, Johari Bazaar)', role: 'staff', vendorId: 'V1', storeIds: ['S1'] },
-  { key: 'rider', phone: '+919999900003', name: 'Vikram Singh', role: 'rider', homeStoreId: 'S1', kyc: 'VERIFIED' },
-  { key: 'compliance', phone: '+919999900004', name: 'Meera Joshi (compliance)', role: 'compliance' },
-  { key: 'priya', phone: '+919999900005', name: 'Priya Sharma', role: 'customer' },
-  { key: 'neha', phone: '+919999900006', name: 'Neha Gupta', role: 'customer' },
-  { key: 'arjun', phone: '+919999900007', name: 'Arjun Meena', role: 'rider', homeStoreId: 'S1', kyc: 'PENDING' },
-  { key: 'staff2', phone: '+919999900008', name: 'Amit (counter, Malviya Nagar)', role: 'staff', vendorId: 'V1', storeIds: ['S2'] },
-];
+const TEAM = DEMO_TEAM;
 
 initializeApp({ credential: applicationDefault(), projectId: PROJECT, storageBucket: BUCKET });
 const auth = getAuth();
@@ -55,14 +47,7 @@ async function token() {
   return t.access_token;
 }
 async function setTestNumbers(mutate) {
-  const url = `https://identitytoolkit.googleapis.com/admin/v2/projects/${PROJECT}/config`;
-  const h = { Authorization: `Bearer ${await token()}`, 'x-goog-user-project': PROJECT, 'Content-Type': 'application/json' };
-  const cur = await (await fetch(url, { headers: h })).json();
-  const nums = { ...(cur.signIn?.phoneNumber?.testPhoneNumbers ?? {}) };
-  mutate(nums);
-  const r = await fetch(`${url}?updateMask=signIn.phoneNumber.testPhoneNumbers,signIn.phoneNumber.enabled`, { method: 'PATCH', headers: h, body: JSON.stringify({ signIn: { phoneNumber: { enabled: true, testPhoneNumbers: nums } } }) });
-  if (!r.ok) throw new Error(`test numbers: ${r.status} ${await r.text()}`);
-  return Object.keys(nums).length;
+  return updateTestNumbers(PROJECT, await token(), mutate);
 }
 
 if (args.has('--remove-demo')) {

@@ -71,6 +71,16 @@ The app shows it from your website (`/recaptcha`), so the website must be deploy
 
 ## 5. Before opening to customers
 
+- **Clear the pitch demo** in Google Cloud Shell (only if you ran `seed-live-demo.mjs`):
+  ```bash
+  cd ~/pansari-express && git pull
+  GOOGLE_CLOUD_QUOTA_PROJECT=pansari-express node scripts/clean-live-demo.mjs            # dry run: shows what goes
+  GOOGLE_CLOUD_QUOTA_PROJECT=pansari-express node scripts/clean-live-demo.mjs --confirm  # removes it
+  node scripts/audit-live.mjs                                                            # should show 0 test numbers
+  ```
+  It removes the 8 demo logins and all test orders, bills, stock movements, wallet and khata entries, and
+  starts invoice numbers again from 1. Your stores, zones, GST master and real people stay. Add `--catalogue`
+  to also remove the sample products and stock.
 - Place a few real test orders: COD, wallet; assign a rider; deliver with the code; hand in cash;
   pay the rider; raise and complete a test recall; do a hygiene check.
 - Check the GST invoice PDF with your CA (GSTIN, HSN, rates, invoice numbering).
