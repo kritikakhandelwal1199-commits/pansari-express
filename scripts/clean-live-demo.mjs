@@ -10,7 +10,8 @@
  *   --include-other-accounts   go ahead even if accounts other than the demo logins placed orders or used
  *                              the wallet (their test activity is removed too; their accounts and roles stay)
  *
- * Removes: the 8 demo logins (test numbers + their accounts, profiles, rider records, KYC files) and ALL shop
+ * Removes: the 8 demo logins (test numbers + their accounts, profiles, rider records, KYC files, PIN sign-in
+ * records) and ALL shop
  * activity — orders, bills, invoice/credit-note/PO number series, stock ledger, wallet, khata, rider cash,
  * payouts, tickets, hygiene checks, ratings, returns, rewards, notifications, purchases, expenses, attendance.
  * Keeps: the business, stores, delivery zones, GST master, banners/sales/coupons, real people and their roles,
@@ -89,7 +90,11 @@ const byUid = async (col, field) => {
 const demoKyc = await byUid(COL.kycDocuments, 'ownerUid');
 const demoPush = await byUid(COL.pushTokens, 'uid');
 const demoReferral = await byUid(COL.referralCodes, 'uid');
-plan.push({ what: 'demo profiles (users)', n: demoProfiles }, { what: 'demo rider records', n: demoRiders }, { what: 'demo KYC documents', n: demoKyc.length }, { what: 'demo push tokens', n: demoPush.length }, { what: 'demo referral codes', n: demoReferral.length });
+// PIN sign-in secrets: a demo phone with a saved PIN could otherwise keep signing in after the test numbers go.
+const demoPins = (await Promise.all([...demoUids].map((uid) => db.collection(COL.authPins).doc(uid).get()))).filter((s) => s.exists);
+const demoDevices = await byUid(COL.authDevices, 'uid');
+const demoCodes = await byUid(COL.authCodes, 'uid');
+plan.push({ what: 'demo profiles (users)', n: demoProfiles }, { what: 'demo rider records', n: demoRiders }, { what: 'demo KYC documents', n: demoKyc.length }, { what: 'demo push tokens', n: demoPush.length }, { what: 'demo referral codes', n: demoReferral.length }, { what: 'demo PIN sign-in records', n: demoPins.length + demoDevices.length + demoCodes.length });
 
 const files = async (prefix) => (EMULATOR && !process.env.FIREBASE_STORAGE_EMULATOR_HOST ? [] : (await bucket.getFiles({ prefix }).catch(() => [[]]))[0]);
 const fileSets = [];
@@ -140,10 +145,10 @@ for (const uid of demoUids) {
   await db.collection(COL.riders).doc(uid).delete();
 }
 const w = db.bulkWriter();
-for (const d of [...demoKyc, ...demoPush, ...demoReferral]) w.delete(d.ref);
+for (const d of [...demoKyc, ...demoPush, ...demoReferral, ...demoPins, ...demoDevices, ...demoCodes]) w.delete(d.ref);
 if (demoSeedFlag.exists) w.delete(demoSeedFlag.ref);
 await w.close();
-log('demo profiles, riders, KYC records, push tokens and referral codes removed');
+log('demo profiles, riders, KYC records, push tokens, referral codes and PIN sign-in records removed');
 
 for (const f of fileSets) await Promise.all(f.list.map((x) => x.delete().catch(() => undefined)));
 log(`files removed: ${fileSets.reduce((n, f) => n + f.list.length, 0)}`);

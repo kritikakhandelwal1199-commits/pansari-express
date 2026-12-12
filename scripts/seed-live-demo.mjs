@@ -55,7 +55,13 @@ if (args.has('--remove-demo')) {
   await setTestNumbers((n) => drop.forEach((t) => delete n[t.phone]));
   for (const t of drop) {
     const u = await auth.getUserByPhoneNumber(t.phone).catch(() => null);
-    if (u) { await auth.setCustomUserClaims(u.uid, {}); await auth.revokeRefreshTokens(u.uid); }
+    if (!u) continue;
+    // Switched off, not just stripped: a phone that saved a PIN as a demo login could otherwise still sign in by PIN.
+    await auth.updateUser(u.uid, { disabled: true });
+    await auth.setCustomUserClaims(u.uid, {});
+    await auth.revokeRefreshTokens(u.uid);
+    await db.collection(COL.authPins).doc(u.uid).delete();
+    for (const d of (await db.collection(COL.authDevices).where('uid', '==', u.uid).get()).docs) await d.ref.delete();
   }
   log(`removed ${drop.length} demo login(s)`);
   process.exit(0);
