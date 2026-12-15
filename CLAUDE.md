@@ -232,6 +232,13 @@ Mobile: `cd apps/mobile && npx tsc --noEmit && EXPO_OFFLINE=1 npx expo export --
   WHATSAPP_MODE off|cloud, IRN_MODE mock|gsp) and secrets from Secret Manager (placeholder "unset" created by deploy).
 - Scheduled functions: runRepeatOrders (15 min), expirePaymentSessions (30 min).
 
+## Claude Code plugins (Dec 2026)
+`.claude/settings.json` registers the project plugins; Claude Code asks to install them when the repo is trusted.
+Official: claude-code-setup, security-guidance, code-review, frontend-design, context7, expo, playwright.
+Vendor marketplaces: firebase@firebase (firebase/agent-skills), cloudflare@cloudflare (cloudflare/skills),
+egm@egm (google/elephant-goldfish-model — use for big designs, costs extra usage per review).
+Not used on purpose: Agent Reach (cookie scraping), Ponytail. Keep the list short: each plugin costs context.
+
 ## Next step
 Phase 4 is done on the web (phone-first pages work in a phone browser). Remaining:
 1. (done) Rules tests run in GitHub Actions (rules.yml) — all 23 pass.
